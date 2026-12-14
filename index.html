@@ -1,0 +1,2773 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>植樹問題（一）</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --app-height: 100dvh;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: var(--app-height);
+      max-height: var(--app-height);
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 鎖定主應用程式高度並相容平板底部安全區 */
+    #app-shell {
+      height: var(--app-height);
+      max-height: var(--app-height);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #bottom-dock {
+      padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+    }
+
+    /* 觸控無障礙：防止操作區與教具拖曳觸發瀏覽器捲動 */
+    .touch-lock {
+      touch-action: none;
+    }
+
+    /* 視覺光暈鷹架提示動畫 */
+    @keyframes hintGlow {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.75);
+        filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.8));
+      }
+      50% {
+        box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+        filter: drop-shadow(0 0 12px rgba(245, 158, 11, 1));
+      }
+    }
+
+    .hint-pulse {
+      animation: hintGlow 1.3s ease-in-out infinite;
+    }
+
+    /* SVG 元件出現微動畫 */
+    @keyframes popIn {
+      0% { transform: scale(0.4); opacity: 0; }
+      75% { transform: scale(1.1); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .svg-pop {
+      transform-box: fill-box;
+      transform-origin: center bottom;
+      animation: popIn 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* 拖曳殘影層 */
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%) scale(1.08);
+      display: none;
+      filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.25));
+    }
+
+    /* 標準直式分數樣式（備用，確保絕不使用斜線分數） */
+    .v-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      line-height: 1.05;
+      margin: 0 0.15rem;
+    }
+    .v-frac-num {
+      border-bottom: 2px solid currentColor;
+      padding: 0 0.25rem 0.08rem;
+    }
+    .v-frac-den {
+      padding: 0.08rem 0.25rem 0;
+    }
+
+    /* 細緻捲軸（僅限左側欄在極窄螢幕時） */
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- =======================================================================
+       1. 受試者識別與訪客雙軌登入覆蓋層
+       ======================================================================= -->
+  <div id="login-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border-2 border-slate-200 p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-100 border-2 border-emerald-300 flex items-center justify-center text-3xl shrink-0">
+          🌳
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">植樹問題互動探索</h1>
+          <p class="text-sm font-medium text-slate-500">六年級數學・動態表徵操作教材</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 mb-5">
+        <label for="student-id-input" class="block text-sm font-bold text-slate-700 mb-2">
+          🧑‍🎓 正式施測模式：請輸入學生代碼
+        </label>
+        <input
+          id="student-id-input"
+          type="text"
+          autocomplete="off"
+          placeholder="例如：S01 或 601A"
+          class="w-full min-h-[48px] px-4 py-2.5 text-lg font-bold text-slate-900 bg-white border-2 border-slate-300 rounded-xl focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 transition"
+        />
+        <p id="login-error-msg" class="hidden mt-2 text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">
+          💡 請先輸入學生代碼，或點選下方的訪客模式喔！
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <button
+          id="btn-start-formal"
+          type="button"
+          class="w-full min-h-[52px] px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-extrabold text-lg shadow-md transition flex items-center justify-center gap-2"
+        >
+          <span>🚀 開始練習（記錄歷程）</span>
+        </button>
+
+        <button
+          id="btn-start-guest"
+          type="button"
+          class="w-full min-h-[48px] px-5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-bold text-base border-2 border-slate-300 transition flex items-center justify-center gap-2"
+        >
+          <span>👀 訪客模式（不輸入編號・不記錄歷程）</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       2. 主應用程式外殼 (Top Bar + Sub Bar + Main Split + Bottom Dock)
+       ======================================================================= -->
+  <div id="app-shell">
+    <!-- 頂部功能列 -->
+    <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 shrink-0 shadow-sm z-20">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- 左側標題（連點 5 下開啟教師隱藏面板） -->
+        <div class="flex items-center gap-2">
+          <button
+            id="teacher-secret-trigger"
+            type="button"
+            class="min-h-[44px] px-2.5 py-1 rounded-xl hover:bg-slate-100 active:bg-slate-200 transition flex items-center gap-2 text-left"
+            title="植樹問題互動探索"
+          >
+            <span class="text-2xl leading-none">🌳</span>
+            <div class="leading-tight">
+              <div class="text-sm sm:text-base font-extrabold text-slate-900">植樹問題探索</div>
+              <div id="header-user-badge" class="text-[11px] font-bold text-slate-500">準備中</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- 中央：四大模式切換 -->
+        <nav class="flex items-center gap-1 sm:gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200 overflow-x-auto max-w-full" aria-label="單元模式切換">
+          <button type="button" data-part="1" class="part-tab min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap transition flex items-center gap-1">
+            <span>①</span><span>求棵數</span>
+          </button>
+          <button type="button" data-part="2" class="part-tab min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap transition flex items-center gap-1">
+            <span>②</span><span>求間隔</span>
+          </button>
+          <button type="button" data-part="3" class="part-tab min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap transition flex items-center gap-1">
+            <span>③</span><span>求總長</span>
+          </button>
+          <button type="button" data-part="4" class="part-tab min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap transition flex items-center gap-1">
+            <span>🔬</span><span>動態觀察</span>
+          </button>
+        </nav>
+
+        <!-- 右側：提示 / 撤銷 / 重置 -->
+        <div class="flex items-center gap-1.5">
+          <button
+            id="btn-hint"
+            type="button"
+            class="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-900 border-2 border-amber-300 font-extrabold text-xs sm:text-sm transition flex items-center justify-center gap-1"
+          >
+            <span>✨</span><span class="hidden sm:inline">提示</span>
+          </button>
+          <button
+            id="btn-undo"
+            type="button"
+            class="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 disabled:opacity-40 text-slate-800 border border-slate-300 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1"
+            title="撤銷上一步"
+          >
+            <span>↩️</span><span class="hidden md:inline">撤銷</span>
+          </button>
+          <button
+            id="btn-reset"
+            type="button"
+            class="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 border border-slate-300 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1"
+            title="重新開始這題"
+          >
+            <span>🔄</span><span class="hidden md:inline">重置</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 次導覽列：植樹規則切換 + 題號切換 -->
+    <div class="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2 z-10">
+      <!-- 植樹端點規則 -->
+      <div class="flex items-center gap-1.5 overflow-x-auto">
+        <span class="text-xs font-extrabold text-slate-500 hidden sm:inline mr-1">種法：</span>
+        <button type="button" data-rule="both" class="rule-btn min-h-[44px] px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition whitespace-nowrap">
+          🌳—🌳 兩端都種
+        </button>
+        <button type="button" data-rule="one" class="rule-btn min-h-[44px] px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition whitespace-nowrap">
+          🌳—🏠 只種一端
+        </button>
+        <button type="button" data-rule="none" class="rule-btn min-h-[44px] px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition whitespace-nowrap">
+          🏠—🏠 兩端都不種
+        </button>
+      </div>
+
+      <!-- 題號切換器（動態觀察模式時隱藏） -->
+      <div id="trial-selector-bar" class="flex items-center gap-1.5">
+        <span class="text-xs font-extrabold text-slate-500 hidden sm:inline">題目：</span>
+        <div id="trial-buttons" class="flex items-center gap-1"></div>
+      </div>
+    </div>
+
+    <!-- 中央主要區：左側（任務・預測・同步表徵）＋ 右側（動態操作區） -->
+    <main class="flex-1 min-h-0 flex flex-col md:flex-row gap-2.5 sm:gap-3 p-2.5 sm:p-3 overflow-hidden">
+      <!-- ==================== 左側面板 ==================== -->
+      <section class="w-full md:w-[36%] lg:w-[33%] shrink-0 md:shrink flex flex-col gap-2.5 overflow-y-auto thin-scroll max-h-[38%] md:max-h-full pr-0.5">
+        <!-- 1. 問題與任務卡 -->
+        <div id="problem-card" class="bg-white rounded-2xl border-2 border-slate-200 p-3 sm:p-3.5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span id="problem-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">
+              任務 1
+            </span>
+            <span id="rule-mini-tag" class="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              兩端都種
+            </span>
+          </div>
+          <div id="problem-prompt" class="text-sm sm:text-base font-bold text-slate-800 leading-relaxed">
+            <!-- 動態渲染題目 -->
+          </div>
+        </div>
+
+        <!-- 2. 非阻斷式選填預測區（動態觀察模式時隱藏） -->
+        <div id="prediction-card" class="bg-indigo-50/70 rounded-2xl border-2 border-indigo-200 p-3 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs sm:text-sm font-extrabold text-indigo-900 flex items-center gap-1.5">
+              <span>🔮</span><span>操作前先猜猜看</span>
+              <span class="text-[11px] font-bold text-indigo-600 bg-white px-2 py-0.5 rounded-full border border-indigo-200">選填</span>
+            </div>
+            <span id="prediction-status" class="text-xs font-bold text-indigo-700"></span>
+          </div>
+          <div id="prediction-options" class="grid grid-cols-4 gap-1.5">
+            <!-- 動態渲染預測選項 -->
+          </div>
+        </div>
+
+        <!-- 3. 同步表徵面板（色彩編碼連結量與數） -->
+        <div class="bg-white rounded-2xl border-2 border-slate-200 p-3 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs sm:text-sm font-extrabold text-slate-700 flex items-center gap-1.5">
+              <span>📊</span><span>同步表徵（目前排出的量）</span>
+            </h2>
+            <button
+              id="btn-toggle-formula"
+              type="button"
+              class="min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
+            >
+              🔢 算式連結：關
+            </button>
+          </div>
+
+          <!-- 四色數學結構數值卡 -->
+          <div class="grid grid-cols-2 gap-2">
+            <!-- 總長度：藍色 -->
+            <div class="rounded-xl bg-blue-50 border-2 border-blue-200 p-2 flex flex-col justify-between">
+              <span class="text-[11px] font-extrabold text-blue-700">🛣️ 總長度</span>
+              <div class="flex items-baseline gap-1 mt-0.5">
+                <span id="sync-total-length" class="text-xl sm:text-2xl font-black text-blue-700">0</span>
+                <span class="text-xs font-bold text-blue-600">公尺</span>
+              </div>
+            </div>
+
+            <!-- 間隔距離：紫色 -->
+            <div class="rounded-xl bg-purple-50 border-2 border-purple-200 p-2 flex flex-col justify-between">
+              <span class="text-[11px] font-extrabold text-purple-700">📏 每段間隔</span>
+              <div class="flex items-baseline gap-1 mt-0.5">
+                <span id="sync-interval-dist" class="text-xl sm:text-2xl font-black text-purple-700">?</span>
+                <span class="text-xs font-bold text-purple-600">公尺</span>
+              </div>
+            </div>
+
+            <!-- 間隔數：橘琥珀色 -->
+            <div class="rounded-xl bg-amber-50 border-2 border-amber-300 p-2 flex flex-col justify-between">
+              <span class="text-[11px] font-extrabold text-amber-800">🟧 間隔數</span>
+              <div class="flex items-baseline gap-1 mt-0.5">
+                <span id="sync-interval-count" class="text-xl sm:text-2xl font-black text-amber-700">0</span>
+                <span class="text-xs font-bold text-amber-700">個間隔</span>
+              </div>
+            </div>
+
+            <!-- 樹的棵數：翠綠色 -->
+            <div class="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-2 flex flex-col justify-between">
+              <span class="text-[11px] font-extrabold text-emerald-800">🌳 樹的棵數</span>
+              <div class="flex items-baseline gap-1 mt-0.5">
+                <span id="sync-tree-count" class="text-xl sm:text-2xl font-black text-emerald-700">0</span>
+                <span class="text-xs font-bold text-emerald-700">棵樹</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 彈性選用：抽象數學結構算式列（預設收合，避免初期認知負荷過高） -->
+          <div id="formula-bridge-box" class="hidden mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs sm:text-sm font-bold text-slate-800">
+            <!-- 動態渲染算式結構 -->
+          </div>
+        </div>
+
+        <!-- 4. 自我解釋引導卡 -->
+        <div class="bg-emerald-50/70 rounded-2xl border-2 border-emerald-200 p-3 shadow-sm">
+          <div class="text-xs font-extrabold text-emerald-800 mb-1 flex items-center gap-1">
+            <span>💬</span><span>想一想・說說看</span>
+          </div>
+          <p id="self-explain-text" class="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">
+            <!-- 動態渲染自我解釋問題 -->
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== 右側動態操作區 ==================== -->
+      <section class="flex-1 min-h-0 bg-white rounded-3xl border-2 border-slate-200 shadow-sm flex flex-col overflow-hidden relative">
+        <!-- 操作區頂部工具列：配對視覺引導 + 放大特寫 / 看全部 -->
+        <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <button
+              id="btn-toggle-pairing"
+              type="button"
+              class="min-h-[44px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+            >
+              <span>🔗</span><span>樹與間隔配對</span>
+            </button>
+
+            <button
+              id="btn-toggle-zoom"
+              type="button"
+              class="min-h-[44px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+            >
+              <span id="zoom-icon">🔍</span><span id="zoom-label">放大特寫</span>
+            </button>
+          </div>
+
+          <!-- 動態溫和引導氣泡 -->
+          <div id="canvas-guidance-pill" class="text-xs sm:text-sm font-bold text-slate-700 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-xs flex items-center gap-1.5">
+            <span>👆</span><span id="canvas-guidance-text">可點擊、拖曳或滑動操作</span>
+          </div>
+        </div>
+
+        <!-- 放大特寫模式專用：頂部縮圖導覽列 -->
+        <div id="zoom-minimap-bar" class="hidden bg-blue-50 border-b border-blue-200 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+          <button
+            id="btn-pan-left"
+            type="button"
+            class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white hover:bg-blue-100 border-2 border-blue-300 font-extrabold text-blue-800 text-sm transition"
+          >
+            ◀ 往左
+          </button>
+          <div class="flex-1 flex flex-col items-center">
+            <div class="text-[11px] font-extrabold text-blue-800 mb-0.5">🔍 局部放大導覽（點擊可移動視角）</div>
+            <svg id="minimap-svg" class="w-full max-w-md h-7 rounded-lg bg-white border border-blue-200 cursor-pointer touch-lock" viewBox="0 0 800 40" preserveAspectRatio="none"></svg>
+          </div>
+          <button
+            id="btn-pan-right"
+            type="button"
+            class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white hover:bg-blue-100 border-2 border-blue-300 font-extrabold text-blue-800 text-sm transition"
+          >
+            往右 ▶
+          </button>
+        </div>
+
+        <!-- SVG 動態表徵畫布容器 -->
+        <div id="canvas-stage" class="flex-1 min-h-0 relative flex items-center justify-center p-2 sm:p-4 bg-gradient-to-b from-sky-50/40 via-white to-emerald-50/30 overflow-hidden touch-lock">
+          <svg
+            id="main-svg"
+            class="w-full h-full touch-lock select-none"
+            viewBox="0 0 840 360"
+            preserveAspectRatio="xMidYMid meet"
+            role="img"
+            aria-label="植樹問題互動道路畫布"
+          >
+            <!-- 由 JavaScript 動態繪製 -->
+          </svg>
+        </div>
+      </section>
+    </main>
+
+    <!-- =====================================================================
+         底部教具元件選單 & 檢查答案列
+         ===================================================================== -->
+    <footer id="bottom-dock" class="bg-white border-t-2 border-slate-200 px-3 sm:px-5 pt-2.5 shrink-0 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] z-20">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <!-- 左／中：情境對應教具按鈕與拖曳來源 -->
+        <div id="toolbox-container" class="flex flex-wrap items-center gap-2 sm:gap-3 flex-1">
+          <!-- 動態渲染各模式教具 -->
+        </div>
+
+        <!-- 右：提交檢查按鈕（動態觀察模式隱藏） -->
+        <div id="submit-container" class="shrink-0">
+          <button
+            id="btn-verify"
+            type="button"
+            class="min-h-[52px] px-5 sm:px-7 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-base sm:text-lg shadow-md border-2 border-emerald-700 transition flex items-center gap-2"
+          >
+            <span>✅</span><span>檢查答案</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 拖曳視覺殘影元件 -->
+  <div id="drag-ghost"></div>
+
+  <!-- =======================================================================
+       3. 答對討論高對比彈出式視窗（回顧完整數量心像＋回到操作／下一題）
+       ======================================================================= -->
+  <div id="success-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+    <div class="w-full max-w-xl bg-white rounded-3xl border-4 border-emerald-400 shadow-2xl p-5 sm:p-6 max-h-[92dvh] overflow-y-auto">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-100 border-2 border-emerald-300 flex items-center justify-center text-3xl shrink-0">
+          🎉
+        </div>
+        <div>
+          <h2 class="text-xl sm:text-2xl font-black text-emerald-800">太棒了！完全正確！</h2>
+          <p id="success-praise-text" class="text-sm sm:text-base font-bold text-slate-700 mt-0.5"></p>
+        </div>
+      </div>
+
+      <!-- 完整數量心像回顧快照 -->
+      <div class="bg-slate-50 rounded-2xl border-2 border-slate-200 p-3 mb-4">
+        <div class="text-xs font-extrabold text-slate-500 mb-1.5 flex items-center justify-between">
+          <span>🖼️ 完整數量心像回顧</span>
+          <span id="success-rule-label" class="text-emerald-700"></span>
+        </div>
+        <div id="success-svg-preview" class="w-full h-32 sm:h-36 bg-white rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden mb-3">
+          <!-- 複製完整看全部的 SVG -->
+        </div>
+
+        <!-- 四色結構摘要 -->
+        <div id="success-summary-grid" class="grid grid-cols-4 gap-1.5 text-center">
+          <!-- 動態填入 -->
+        </div>
+      </div>
+
+      <!-- 師生討論自我解釋引導 -->
+      <div class="bg-amber-50 rounded-2xl border-2 border-amber-200 p-3 mb-5">
+        <div class="text-xs font-extrabold text-amber-800 mb-1">🗣️ 記錄在紙上表格前，一起說說看：</div>
+        <div id="success-discuss-prompt" class="text-sm font-bold text-slate-800 leading-relaxed"></div>
+      </div>
+
+      <!-- 雙按鈕：回到操作（師生檢討討論）＋ 下一題 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          id="btn-success-back"
+          type="button"
+          class="min-h-[52px] px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-800 font-extrabold text-base border-2 border-slate-300 transition flex items-center justify-center gap-2"
+        >
+          <span>🔍</span><span>回到操作（討論）</span>
+        </button>
+        <button
+          id="btn-success-next"
+          type="button"
+          class="min-h-[52px] px-4 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-extrabold text-base shadow-md border-2 border-blue-700 transition flex items-center justify-center gap-2"
+        >
+          <span>🚀</span><span>下一題</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       4. 溫和回饋浮動訊息框（取代 alert，絕不使用否定詞）
+       ======================================================================= -->
+  <div id="toast-box" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-md w-[90%] bg-amber-50 border-2 border-amber-400 text-amber-950 rounded-2xl shadow-xl px-4 py-3 flex items-center gap-3">
+    <span class="text-2xl shrink-0" id="toast-icon">💡</span>
+    <div id="toast-msg" class="text-sm sm:text-base font-extrabold leading-snug flex-1"></div>
+    <button id="toast-close" type="button" class="min-w-[36px] min-h-[36px] rounded-xl bg-amber-200/70 hover:bg-amber-300 text-amber-900 font-black">✕</button>
+  </div>
+
+  <!-- =======================================================================
+       5. 教師端隱藏備援面板（連點左上角標題 5 次開啟）
+       ======================================================================= -->
+  <div id="teacher-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+    <div class="w-full max-w-lg bg-white rounded-3xl border-2 border-slate-300 shadow-2xl p-6 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+          <span>🛠️</span><span>教師研究紀錄與備援面板</span>
+        </h2>
+        <button id="btn-close-teacher" type="button" class="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-700">✕</button>
+      </div>
+
+      <!-- 狀態摘要 -->
+      <div class="grid grid-cols-2 gap-2.5 mb-4">
+        <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+          <div class="text-xs font-bold text-slate-500">目前受試狀態</div>
+          <div id="teacher-status-user" class="text-base font-black text-slate-900 mt-0.5">--</div>
+        </div>
+        <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+          <div class="text-xs font-bold text-slate-500">雲端串接 (GAS)</div>
+          <div id="teacher-status-gas" class="text-sm font-extrabold text-slate-700 mt-0.5">--</div>
+        </div>
+        <div class="bg-blue-50 rounded-2xl p-3 border border-blue-200">
+          <div class="text-xs font-bold text-blue-700">本機已存筆數</div>
+          <div id="teacher-count-total" class="text-2xl font-black text-blue-800 mt-0.5">0</div>
+        </div>
+        <div class="bg-amber-50 rounded-2xl p-3 border border-amber-200">
+          <div class="text-xs font-bold text-amber-800">待補傳同步筆數</div>
+          <div id="teacher-count-pending" class="text-2xl font-black text-amber-800 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <div id="teacher-feedback" class="hidden mb-3 px-3 py-2 rounded-xl text-sm font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"></div>
+
+      <!-- 操作按鈕組 -->
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-teacher-sync" type="button" class="min-h-[48px] px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base transition">
+          ☁️ 手動補傳至試算表
+        </button>
+        <button id="btn-teacher-csv" type="button" class="min-h-[48px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm sm:text-base transition">
+          📥 一鍵匯出 CSV（Excel UTF-8 不亂碼）
+        </button>
+        <button id="btn-teacher-switch" type="button" class="min-h-[48px] px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 border-2 border-slate-300 font-extrabold text-sm sm:text-base transition">
+          🔄 切換學生代碼／訪客模式
+        </button>
+        <button id="btn-teacher-clear-init" type="button" class="min-h-[48px] px-4 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border-2 border-rose-200 font-extrabold text-sm sm:text-base transition">
+          🗑️ 清除本機紀錄
+        </button>
+
+        <!-- 二次確認區（取代 confirm()） -->
+        <div id="teacher-clear-confirm-box" class="hidden bg-rose-50 border-2 border-rose-300 rounded-2xl p-3">
+          <p class="text-sm font-extrabold text-rose-800 mb-2">⚠️ 確定要刪除所有本機儲存的研究紀錄嗎？建議先匯出 CSV 備份！</p>
+          <div class="flex gap-2">
+            <button id="btn-teacher-clear-yes" type="button" class="flex-1 min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm">確認清除</button>
+            <button id="btn-teacher-clear-no" type="button" class="flex-1 min-h-[44px] rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-extrabold text-sm">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       6. 核心互動與研究紀錄 JavaScript
+       ======================================================================= -->
+  <script>
+    // =========================================================================
+    // 【後台串接設定】
+    // 請將部署完成的 Google Apps Script Web App 網址貼在下方的引號內。
+    // 若留空 ("")，教材將僅儲存於本機 localStorage，不會跳出錯誤，可從教師面板匯出 CSV。
+    // =========================================================================
+    const GAS_WEB_APP_URL = "";
+
+    // 本機暫存鍵值
+    const STORAGE_KEY = "tree_planting_cra_research_logs_v1";
+
+    // =========================================================================
+    // 視窗動態高度鎖定（解決平板瀏覽器工具列遮擋底部教具問題）
+    // =========================================================================
+    function syncViewportHeight() {
+      const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty("--app-height", `${Math.floor(h)}px`);
+    }
+    syncViewportHeight();
+    window.addEventListener("resize", syncViewportHeight);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncViewportHeight);
+    }
+
+    // =========================================================================
+    // 教學題庫設計（刻意控制單一變因，方便學生在紙本表格觀察動態規律）
+    // 三種植樹規則：both (兩端都種) / one (只種一端) / none (兩端都不種)
+    // 三大單元：
+    //   Part 1: 給總長度、間隔距離 → 求棵數
+    //   Part 2: 給總長度、棵數 → 求間隔距離
+    //   Part 3: 給間隔距離、棵數 → 求總長度
+    //   Part 4: 動態變化觀察（自由探索）
+    // =========================================================================
+    const RULE_META = {
+      both: {
+        name: "兩端都種",
+        shortIcon: "🌳—🌳",
+        relationLabel: "樹比間隔多 1 棵",
+        diff: 1, // trees = intervals + 1
+        leftPlantable: true,
+        rightPlantable: true
+      },
+      one: {
+        name: "只種一端",
+        shortIcon: "🌳—🏠",
+        relationLabel: "樹和間隔一樣多",
+        diff: 0, // trees = intervals
+        leftPlantable: true,
+        rightPlantable: false
+      },
+      none: {
+        name: "兩端都不種",
+        shortIcon: "🏠—🏠",
+        relationLabel: "樹比間隔少 1 棵",
+        diff: -1, // trees = intervals - 1
+        leftPlantable: false,
+        rightPlantable: false
+      }
+    };
+
+    /**
+     * 根據單元 (1,2,3) 與植樹規則 (both, one, none) 產生 4 題具結構遞進性的題組
+     * 確保所有計算皆為整數，且相鄰題目利於學生在紙上表格發現變化規律
+     */
+    function getTrials(part, rule) {
+      const diff = RULE_META[rule].diff;
+
+      if (part === 1) {
+        // Part 1：固定總長 12m（前3題）改變間隔距離，第4題延伸至 18m 或 20m
+        const defs = [
+          { L: 12, d: 6 }, // 2 間隔
+          { L: 12, d: 4 }, // 3 間隔
+          { L: 12, d: 3 }, // 4 間隔
+          { L: 12, d: 2 }  // 6 間隔
+        ];
+        return defs.map((item, idx) => {
+          const intervals = item.L / item.d;
+          const trees = intervals + diff;
+          const opts = buildPredictionChoices(trees, [intervals - 1, intervals, intervals + 1, intervals + 2], "棵");
+          return {
+            id: `P1-${rule}-Q${idx + 1}`,
+            index: idx,
+            totalLength: item.L,
+            intervalDist: item.d,
+            targetIntervals: intervals,
+            targetTrees: trees,
+            answerUnit: "棵",
+            predictions: opts
+          };
+        });
+      }
+
+      if (part === 2) {
+        // Part 2：給總長與棵數 → 求間隔距離（先用固定 12m 改變棵數，第4題用 20m）
+        const intervalSeries = [2, 3, 4, 5]; // 目標間隔數
+        const lengths = [12, 12, 12, 20];
+        return intervalSeries.map((k, idx) => {
+          const L = lengths[idx];
+          const d = L / k;
+          const trees = k + diff;
+          const opts = buildPredictionChoices(d, [d - 1, d, d + 1, d + 2], "公尺");
+          return {
+            id: `P2-${rule}-Q${idx + 1}`,
+            index: idx,
+            totalLength: L,
+            intervalDist: d,
+            targetIntervals: k,
+            targetTrees: trees,
+            answerUnit: "公尺",
+            predictions: opts
+          };
+        });
+      }
+
+      if (part === 3) {
+        // Part 3：固定每段間隔 3m（前3題）逐步增加棵數，第4題改為每段 4m
+        const defs = [
+          { d: 3, k: 2 },
+          { d: 3, k: 3 },
+          { d: 3, k: 4 },
+          { d: 4, k: 4 }
+        ];
+        return defs.map((item, idx) => {
+          const L = item.d * item.k;
+          const trees = item.k + diff;
+          // 常見迷思選項包含：間隔距離 × 棵數
+          const misLength = item.d * trees;
+          const rawPool = [L - item.d, L, L + item.d, misLength, L + item.d * 2];
+          const opts = buildPredictionChoices(L, rawPool, "公尺");
+          return {
+            id: `P3-${rule}-Q${idx + 1}`,
+            index: idx,
+            totalLength: L,
+            intervalDist: item.d,
+            targetIntervals: item.k,
+            targetTrees: trees,
+            answerUnit: "公尺",
+            predictions: opts
+          };
+        });
+      }
+
+      return [];
+    }
+
+    /** 產生 4 個不重複、正整數且由小到大排序的預測選項 */
+    function buildPredictionChoices(correctVal, candidatePool, unit) {
+      const set = new Set([correctVal]);
+      for (const c of candidatePool) {
+        if (c > 0 && Number.isInteger(c)) set.add(c);
+        if (set.size >= 4) break;
+      }
+      let step = 1;
+      while (set.size < 4) {
+        if (correctVal + step > 0) set.add(correctVal + step);
+        if (set.size < 4 && correctVal - step > 0) set.add(correctVal - step);
+        step++;
+      }
+      return Array.from(set).sort((a, b) => a - b).map(v => ({ value: v, label: `${v} ${unit}` }));
+    }
+
+    // =========================================================================
+    // 應用程式全域狀態
+    // =========================================================================
+    const state = {
+      // 受試者與研究模式狀態
+      studentId: "",
+      isGuest: false,
+      hasLoggedIn: false,
+
+      // 目前單元、植樹規則、題號
+      part: 1,          // 1, 2, 3, 4 (動態觀察)
+      rule: "both",     // "both" | "one" | "none"
+      trialIdx: 0,      // 0..3
+      completedTrials: new Set(),
+
+      // 視覺輔助開關
+      showPairing: false,
+      showFormula: false,
+      isZoomed: false,
+      zoomCenterRatio: 0.25, // 0..1 代表目前放大視角中心點
+      hintTarget: null,      // 視覺光暈目標 ID
+
+      // 互動操作核心狀態（會隨題目切換重置並支援 Undo/Reset）
+      // Part 1:
+      p1Intervals: [],       // boolean[] 長度 = targetIntervals
+      p1Trees: [],           // boolean[] 長度 = targetTrees
+      // Part 2:
+      p2TreeCount: 0,        // 學生種上的樹數量
+      p2TestDist: 0,         // 學生設定的試測間隔距離（公尺），預設 0 未選取
+      // Part 3:
+      p3Slots: [false, false], // 空白路段陣列，預設 2 個空白段（數值為 0）
+      p3Trees: [],             // boolean[] 對應目前連續鋪設間隔上的植樹點
+      // Part 4 (動態觀察自由模式):
+      p4Intervals: 4,
+      p4Dist: 3,
+
+      // Undo 歷程堆疊
+      history: [],
+
+      // 毫秒級研究紀錄追蹤器（每題重置）
+      telemetry: {
+        trialStartTime: 0,
+        firstActionTime: null,
+        lastActionEndTime: 0,
+        maxPauseMs: 0,
+        dragCount: 0,
+        dragDurations: [],
+        undoCount: 0,
+        resetCount: 0,
+        predictionChoice: "",
+        events: []
+      }
+    };
+
+    // =========================================================================
+    // 毫秒級事件紀錄器與後台同步模組
+    // =========================================================================
+    function initTrialTelemetry() {
+      const now = performance.now();
+      state.telemetry = {
+        trialStartTime: now,
+        firstActionTime: null,
+        lastActionEndTime: now,
+        maxPauseMs: 0,
+        dragCount: 0,
+        dragDurations: [],
+        undoCount: 0,
+        resetCount: 0,
+        predictionChoice: "",
+        events: [{ t: 0, type: "trial_start", el: getCurrentTrialId(), detail: `${getUnitModeName()}` }]
+      };
+    }
+
+    function getUnitModeName() {
+      const partMap = { 1: "P1_求棵數", 2: "P2_求間隔", 3: "P3_求總長", 4: "P4_動態觀察" };
+      return `${partMap[state.part]}_${RULE_META[state.rule].name}`;
+    }
+
+    function getCurrentTrial() {
+      if (state.part === 4) return null;
+      const list = getTrials(state.part, state.rule);
+      return list[state.trialIdx] || list[0];
+    }
+
+    function getCurrentTrialId() {
+      const t = getCurrentTrial();
+      return t ? t.id : `P4-${state.rule}-explore`;
+    }
+
+    /** 記錄單一微操作事件並自動計算最長停頓間隔與首次反應潛伏期 */
+    function logEvent(type, el, detail = "", extra = {}) {
+      if (!state.hasLoggedIn || state.part === 4) return;
+      const now = performance.now();
+      const tel = state.telemetry;
+      const relT = Math.max(0, Math.round(now - tel.trialStartTime));
+
+      // 首次操作潛伏期（排除 trial_start）
+      if (type !== "trial_start" && tel.firstActionTime === null) {
+        tel.firstActionTime = now;
+      }
+
+      // 計算任兩次連續操作之間的停頓間隔（drag_end 代表拖曳結束，不計為停頓起點前的空檔）
+      if (type !== "trial_start" && type !== "drag_end") {
+        const pause = Math.max(0, Math.round(now - tel.lastActionEndTime));
+        if (tel.events.length > 1 && pause > tel.maxPauseMs) {
+          tel.maxPauseMs = pause;
+        }
+      }
+
+      if (type === "drag_end" && typeof extra.durationMs === "number") {
+        tel.dragCount += 1;
+        tel.dragDurations.push(Math.round(extra.durationMs));
+      }
+
+      tel.lastActionEndTime = now;
+      tel.events.push({ t: relT, type, el, detail: String(detail) });
+    }
+
+    /** 整理雙層資料結構並儲存（訪客模式絕不寫入亦不上傳） */
+    function commitTrialRecord(isCorrect) {
+      if (state.isGuest || !state.hasLoggedIn || state.part === 4) return;
+
+      const now = performance.now();
+      const tel = state.telemetry;
+      const totalRt = Math.max(0, Math.round(now - tel.trialStartTime));
+      const firstLat = tel.firstActionTime !== null
+        ? Math.max(0, Math.round(tel.firstActionTime - tel.trialStartTime))
+        : totalRt;
+
+      const avgDrag = tel.dragDurations.length > 0
+        ? Math.round(tel.dragDurations.reduce((a, b) => a + b, 0) / tel.dragDurations.length)
+        : 0;
+
+      const payload = {
+        timestamp: new Date().toISOString(),
+        student_id: state.studentId,
+        unit_mode: getUnitModeName(),
+        trial_id: getCurrentTrialId(),
+        total_rt_ms: totalRt,
+        first_action_latency_ms: firstLat,
+        drag_count: tel.dragCount,
+        avg_drag_ms: avgDrag,
+        max_pause_ms: tel.maxPauseMs,
+        undo_count: tel.undoCount,
+        reset_count: tel.resetCount,
+        prediction_choice: tel.predictionChoice,
+        is_correct: isCorrect ? 1 : 0,
+        event_log_json: JSON.stringify(tel.events)
+      };
+
+      const recordEntry = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        synced: false,
+        data: payload
+      };
+
+      const logs = readLocalLogs();
+      logs.push(recordEntry);
+      writeLocalLogs(logs);
+
+      // 非同步嘗試傳送至 GAS
+      syncPendingLogs();
+    }
+
+    function readLocalLogs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (err) {
+        console.warn("讀取 localStorage 失敗:", err);
+        return [];
+      }
+    }
+
+    function writeLocalLogs(logs) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+      } catch (err) {
+        console.warn("寫入 localStorage 失敗:", err);
+      }
+    }
+
+    let isSyncing = false;
+    async function syncPendingLogs(manual = false) {
+      if (state.isGuest && !manual) return { sent: 0, msg: "訪客模式不傳送資料" };
+      if (!GAS_WEB_APP_URL || !GAS_WEB_APP_URL.trim()) {
+        return { sent: 0, msg: "尚未設定 GAS 網址，資料已安全保存於本機，可匯出 CSV。" };
+      }
+      if (!navigator.onLine) {
+        return { sent: 0, msg: "目前為離線狀態，已暫存於本機，恢復連線後將自動補傳。" };
+      }
+      if (isSyncing) return { sent: 0, msg: "正在同步中..." };
+
+      isSyncing = true;
+      let sentCount = 0;
+      try {
+        const logs = readLocalLogs();
+        const pending = logs.filter(item => !item.synced);
+        for (const item of pending) {
+          try {
+            await fetch(GAS_WEB_APP_URL, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(item.data)
+            });
+            item.synced = true;
+            sentCount++;
+          } catch (netErr) {
+            console.warn("單筆傳送失敗，保留離線佇列:", netErr);
+            break;
+          }
+        }
+        writeLocalLogs(logs);
+      } finally {
+        isSyncing = false;
+      }
+      refreshTeacherPanel();
+      return { sent: sentCount, msg: sentCount > 0 ? `已成功補傳 ${sentCount} 筆紀錄至試算表！` : "目前沒有待同步的紀錄。" };
+    }
+
+    // 網路恢復時自動批次補送
+    window.addEventListener("online", () => {
+      syncPendingLogs(false);
+    });
+
+    /** 匯出含 UTF-8 BOM 的 CSV（確保 Excel 開啟中文不亂碼） */
+    function exportLogsToCSV() {
+      const logs = readLocalLogs();
+      if (logs.length === 0) {
+        return "目前本機尚無任何紀錄可匯出。";
+      }
+
+      const headers = [
+        "timestamp", "student_id", "unit_mode", "trial_id",
+        "total_rt_ms", "first_action_latency_ms", "drag_count",
+        "avg_drag_ms", "max_pause_ms", "undo_count", "reset_count",
+        "prediction_choice", "is_correct", "event_log_json"
+      ];
+
+      const escapeCSV = (val) => {
+        const str = val === null || val === undefined ? "" : String(val);
+        return `"${str.replace(/"/g, '""')}"`;
+      };
+
+      const rows = [headers.join(",")];
+      for (const item of logs) {
+        const d = item.data;
+        rows.push(headers.map(h => escapeCSV(d[h])).join(","));
+      }
+
+      const csvContent = "\uFEFF" + rows.join("\r\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `植樹問題研究紀錄_${dateStr}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      return `已成功匯出 ${logs.length} 筆研究紀錄（CSV）！`;
+    }
+
+    // =========================================================================
+    // 狀態初始化與 Undo / Reset 管理
+    // =========================================================================
+    function cloneInteractionState() {
+      return {
+        p1Intervals: [...state.p1Intervals],
+        p1Trees: [...state.p1Trees],
+        p2TreeCount: state.p2TreeCount,
+        p2TestDist: state.p2TestDist,
+        p3Slots: [...state.p3Slots],
+        p3Trees: [...state.p3Trees]
+      };
+    }
+
+    function pushHistory() {
+      state.history.push(cloneInteractionState());
+      if (state.history.length > 50) state.history.shift();
+    }
+
+    function resetTrialState(isUserReset = false) {
+      const trial = getCurrentTrial();
+      state.history = [];
+      state.hintTarget = null;
+      state.isZoomed = false;
+      state.zoomCenterRatio = 0.25;
+
+      if (state.part === 1 && trial) {
+        state.p1Intervals = Array(trial.targetIntervals).fill(false);
+        state.p1Trees = Array(trial.targetTrees).fill(false);
+      } else if (state.part === 2 && trial) {
+        state.p2TreeCount = 0;
+        state.p2TestDist = 0;
+      } else if (state.part === 3 && trial) {
+        // 預設 2 個空白段（未選取狀態，數值為 0），需學生主動鋪設或新增
+        state.p3Slots = [false, false];
+        state.p3Trees = [];
+      }
+
+      if (isUserReset) {
+        state.telemetry.resetCount += 1;
+        logEvent("reset", "btn_reset", "reset_trial");
+        showToast("🔄", "已經幫你把畫布清空囉，我們重新排排看！");
+      } else {
+        initTrialTelemetry();
+      }
+
+      renderAll();
+    }
+
+    function performUndo() {
+      if (state.history.length === 0) return;
+      const prev = state.history.pop();
+      state.p1Intervals = prev.p1Intervals;
+      state.p1Trees = prev.p1Trees;
+      state.p2TreeCount = prev.p2TreeCount;
+      state.p2TestDist = prev.p2TestDist;
+      state.p3Slots = prev.p3Slots;
+      state.p3Trees = prev.p3Trees;
+      state.hintTarget = null;
+
+      state.telemetry.undoCount += 1;
+      logEvent("undo", "btn_undo", "undo_step");
+      renderAll();
+    }
+
+    // =========================================================================
+    // 核心數量計算工具（連結具體操作與同步表徵）
+    // =========================================================================
+    /** Part 2：依據目前種上的棵數與規則，計算形成的間隔數 */
+    function getP2IntervalCount(treeCount, rule) {
+      if (treeCount <= 0) return 0;
+      if (rule === "both") return Math.max(0, treeCount - 1);
+      if (rule === "one") return treeCount;
+      if (rule === "none") return treeCount + 1;
+      return 0;
+    }
+
+    /** Part 3：計算目前從起點連續鋪設的間隔數 */
+    function getP3FilledCount() {
+      return state.p3Slots.filter(Boolean).length;
+    }
+
+    /** Part 3：依據目前連續鋪設的間隔數與規則，計算合法植樹點數量並同步調整 p3Trees 陣列 */
+    function syncP3TreesArray() {
+      const k = getP3FilledCount();
+      const diff = RULE_META[state.rule].diff;
+      const neededSpots = k > 0 ? Math.max(0, k + diff) : 0;
+      const next = Array(neededSpots).fill(false);
+      for (let i = 0; i < Math.min(neededSpots, state.p3Trees.length); i++) {
+        next[i] = state.p3Trees[i];
+      }
+      state.p3Trees = next;
+    }
+
+    /** 取得目前操作狀態下的四個核心數學量（供同步表徵面板使用） */
+    function getCurrentMetrics() {
+      const trial = getCurrentTrial();
+      if (state.part === 1 && trial) {
+        const filledIntervals = state.p1Intervals.filter(Boolean).length;
+        const plantedTrees = state.p1Trees.filter(Boolean).length;
+        return {
+          totalLength: `${filledIntervals * trial.intervalDist} / ${trial.totalLength}`,
+          totalLengthNum: filledIntervals * trial.intervalDist,
+          intervalDist: trial.intervalDist,
+          intervalCount: filledIntervals,
+          treeCount: plantedTrees
+        };
+      }
+      if (state.part === 2 && trial) {
+        const k = getP2IntervalCount(state.p2TreeCount, state.rule);
+        return {
+          totalLength: trial.totalLength,
+          totalLengthNum: trial.totalLength,
+          intervalDist: state.p2TestDist > 0 ? state.p2TestDist : "?",
+          intervalCount: k,
+          treeCount: state.p2TreeCount
+        };
+      }
+      if (state.part === 3 && trial) {
+        const k = getP3FilledCount();
+        const plantedTrees = state.p3Trees.filter(Boolean).length;
+        return {
+          totalLength: k * trial.intervalDist,
+          totalLengthNum: k * trial.intervalDist,
+          intervalDist: trial.intervalDist,
+          intervalCount: k,
+          treeCount: plantedTrees
+        };
+      }
+      // Part 4 動態觀察
+      const k = state.p4Intervals;
+      const d = state.p4Dist;
+      const trees = Math.max(0, k + RULE_META[state.rule].diff);
+      return {
+        totalLength: k * d,
+        totalLengthNum: k * d,
+        intervalDist: d,
+        intervalCount: k,
+        treeCount: trees
+      };
+    }
+
+    // =========================================================================
+    // 畫面渲染總控
+    // =========================================================================
+    function renderAll() {
+      renderTopBars();
+      renderLeftPanel();
+      renderCanvasToolbar();
+      renderMainSVG();
+      renderToolbox();
+      if (state.isZoomed) renderMinimap();
+    }
+
+    function renderTopBars() {
+      // 模式標籤樣式
+      document.querySelectorAll(".part-tab").forEach(btn => {
+        const p = Number(btn.dataset.part);
+        const active = p === state.part;
+        btn.className = `part-tab min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap transition flex items-center gap-1 ${
+          active
+            ? "bg-blue-600 text-white shadow-sm"
+            : "text-slate-700 hover:bg-white/80"
+        }`;
+      });
+
+      // 植樹規則按鈕樣式
+      document.querySelectorAll(".rule-btn").forEach(btn => {
+        const active = btn.dataset.rule === state.rule;
+        btn.className = `rule-btn min-h-[44px] px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition whitespace-nowrap ${
+          active
+            ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
+            : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+        }`;
+      });
+
+      // 題目選擇按鈕
+      const trialBar = document.getElementById("trial-selector-bar");
+      const trialBtns = document.getElementById("trial-buttons");
+      if (state.part === 4) {
+        trialBar.classList.add("hidden");
+      } else {
+        trialBar.classList.remove("hidden");
+        const trials = getTrials(state.part, state.rule);
+        trialBtns.innerHTML = "";
+        trials.forEach((t, idx) => {
+          const isCurrent = idx === state.trialIdx;
+          const isDone = state.completedTrials.has(t.id);
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition ${
+            isCurrent
+              ? "bg-blue-600 text-white border-blue-700 shadow-sm"
+              : isDone
+                ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+          }`;
+          b.textContent = isDone ? `${idx + 1} ✓` : `第${idx + 1}題`;
+          b.addEventListener("click", () => {
+            if (state.trialIdx !== idx) {
+              state.trialIdx = idx;
+              resetTrialState(false);
+            }
+          });
+          trialBtns.appendChild(b);
+        });
+      }
+
+      // Undo / Hint / Reset 狀態
+      document.getElementById("btn-undo").disabled = state.history.length === 0 || state.part === 4;
+      document.getElementById("btn-hint").classList.toggle("hidden", state.part === 4);
+      document.getElementById("btn-reset").classList.toggle("hidden", state.part === 4);
+    }
+
+    function renderLeftPanel() {
+      const ruleInfo = RULE_META[state.rule];
+      const trial = getCurrentTrial();
+      const metrics = getCurrentMetrics();
+
+      document.getElementById("rule-mini-tag").textContent = `${ruleInfo.shortIcon} ${ruleInfo.name}`;
+
+      // 1. 題目任務文字
+      const badgeEl = document.getElementById("problem-badge");
+      const promptEl = document.getElementById("problem-prompt");
+      const predCard = document.getElementById("prediction-card");
+      const explainEl = document.getElementById("self-explain-text");
+
+      if (state.part === 1 && trial) {
+        badgeEl.textContent = `① 求棵數・第 ${state.trialIdx + 1} 題`;
+        promptEl.innerHTML = `
+          道路總長 <span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 font-black">${trial.totalLength} 公尺</span>，
+          每隔 <span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 font-black">${trial.intervalDist} 公尺</span> 種一棵樹，
+          採「<span class="text-emerald-700 font-black">${ruleInfo.name}</span>」，共要種 <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-black">？棵樹</span>？
+        `;
+        explainEl.textContent = `先鋪滿每段 ${trial.intervalDist} 公尺的間隔，再把小樹種上去。觀察看看：「間隔數」和「樹的棵數」差多少？`;
+        predCard.classList.remove("hidden");
+      } else if (state.part === 2 && trial) {
+        badgeEl.textContent = `② 求間隔距離・第 ${state.trialIdx + 1} 題`;
+        promptEl.innerHTML = `
+          道路總長 <span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 font-black">${trial.totalLength} 公尺</span>，
+          採「<span class="text-emerald-700 font-black">${ruleInfo.name}</span>」共種了
+          <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-black">${trial.targetTrees} 棵樹</span>，
+          每段間隔距離是 <span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 font-black">？公尺</span>？
+        `;
+        explainEl.textContent = `先把 ${trial.targetTrees} 棵樹種上道路，看看產生幾個間隔；再用測量尺試試看，每段幾公尺剛好平分 ${trial.totalLength} 公尺！`;
+        predCard.classList.remove("hidden");
+      } else if (state.part === 3 && trial) {
+        badgeEl.textContent = `③ 求總長度・第 ${state.trialIdx + 1} 題`;
+        promptEl.innerHTML = `
+          每隔 <span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 font-black">${trial.intervalDist} 公尺</span> 種一棵樹，
+          採「<span class="text-emerald-700 font-black">${ruleInfo.name}</span>」共種了
+          <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-black">${trial.targetTrees} 棵樹</span>，
+          道路總長是 <span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 font-black">？公尺</span>？
+        `;
+        explainEl.textContent = `逐步鋪設 ${trial.intervalDist} 公尺間隔並種樹，數一數種滿 ${trial.targetTrees} 棵樹時，中間有幾個間隔？`;
+        predCard.classList.remove("hidden");
+      } else {
+        badgeEl.textContent = `🔬 動態變化觀察室`;
+        promptEl.innerHTML = `
+          自由調整底部的 <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-black">間隔數</span>、
+          <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-black">間隔距離</span> 或上方種法，
+          觀察這四個量如何連動變化，並記錄在你的紙本表格上！
+        `;
+        explainEl.textContent = `試著固定「總長度」或固定「每段間隔」，切換三種種法，比較「間隔數」和「樹的棵數」的固定規律！`;
+        predCard.classList.add("hidden");
+      }
+
+      // 2. 選填預測按鈕渲染
+      if (trial && state.part !== 4) {
+        const predWrap = document.getElementById("prediction-options");
+        const predStatus = document.getElementById("prediction-status");
+        predStatus.textContent = state.telemetry.predictionChoice ? `已猜：${state.telemetry.predictionChoice}` : "可直接開始操作";
+        predWrap.innerHTML = "";
+        trial.predictions.forEach(opt => {
+          const selected = state.telemetry.predictionChoice === opt.label;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `min-h-[44px] px-1.5 py-1 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition ${
+            selected
+              ? "bg-indigo-600 text-white border-indigo-700 shadow-sm"
+              : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+          }`;
+          b.textContent = opt.label;
+          b.addEventListener("click", () => {
+            state.telemetry.predictionChoice = opt.label;
+            logEvent("predict", "prediction_choice", opt.label);
+            renderLeftPanel();
+          });
+          predWrap.appendChild(b);
+        });
+      }
+
+      // 3. 同步表徵數字更新
+      document.getElementById("sync-total-length").textContent = metrics.totalLength;
+      document.getElementById("sync-interval-dist").textContent = metrics.intervalDist;
+      document.getElementById("sync-interval-count").textContent = metrics.intervalCount;
+      document.getElementById("sync-tree-count").textContent = metrics.treeCount;
+
+      // 4. 彈性算式連結區
+      const fBtn = document.getElementById("btn-toggle-formula");
+      const fBox = document.getElementById("formula-bridge-box");
+      fBtn.textContent = state.showFormula ? "🔢 算式連結：開" : "🔢 算式連結：關";
+      fBtn.className = `min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-extrabold border transition ${
+        state.showFormula
+          ? "bg-blue-600 text-white border-blue-700"
+          : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
+      }`;
+
+      if (state.showFormula) {
+        fBox.classList.remove("hidden");
+        const k = metrics.intervalCount;
+        const d = metrics.intervalDist;
+        const L = metrics.totalLengthNum;
+        const trees = metrics.treeCount;
+        const relSign = ruleInfo.diff === 1 ? "+ 1" : ruleInfo.diff === -1 ? "− 1" : "（相等）";
+
+        let line1 = "";
+        if (state.part === 1 && trial) {
+          line1 = `<span class="text-blue-700">${trial.totalLength}</span> ÷ <span class="text-purple-700">${trial.intervalDist}</span> = <span class="text-amber-700">${trial.targetIntervals} 個間隔</span>`;
+        } else if (state.part === 2 && trial) {
+          const showD = state.p2TestDist > 0 ? state.p2TestDist : "?";
+          line1 = `<span class="text-blue-700">${trial.totalLength}</span> ÷ <span class="text-amber-700">${k || "?"} 個間隔</span> → 試測 <span class="text-purple-700">${showD} 公尺</span>`;
+        } else {
+          line1 = `<span class="text-purple-700">${d} 公尺</span> × <span class="text-amber-700">${k} 個間隔</span> = <span class="text-blue-700">${L} 公尺</span>`;
+        }
+
+        const line2 = `${ruleInfo.name}：<span class="text-amber-700">間隔數 ${k}</span> ${relSign} → <span class="text-emerald-700">樹 ${trees} 棵</span>`;
+
+        fBox.innerHTML = `
+          <div class="flex items-center gap-1.5"><span>📐</span><span>${line1}</span></div>
+          <div class="flex items-center gap-1.5"><span>🔗</span><span>${line2}</span></div>
+        `;
+      } else {
+        fBox.classList.add("hidden");
+      }
+    }
+
+    function renderCanvasToolbar() {
+      const pairBtn = document.getElementById("btn-toggle-pairing");
+      pairBtn.className = `min-h-[44px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition flex items-center gap-1.5 ${
+        state.showPairing
+          ? "bg-amber-500 text-white border-amber-600 shadow-sm"
+          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+      }`;
+
+      const zoomBtn = document.getElementById("btn-toggle-zoom");
+      const zoomIcon = document.getElementById("zoom-icon");
+      const zoomLabel = document.getElementById("zoom-label");
+      const minimapBar = document.getElementById("zoom-minimap-bar");
+
+      if (state.isZoomed) {
+        zoomIcon.textContent = "🔲";
+        zoomLabel.textContent = "看全部";
+        zoomBtn.className = `min-h-[44px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition flex items-center gap-1.5 bg-blue-600 text-white border-blue-700 shadow-sm ${
+          state.hintTarget === "zoom-overview" ? "hint-pulse" : ""
+        }`;
+        minimapBar.classList.remove("hidden");
+      } else {
+        zoomIcon.textContent = "🔍";
+        zoomLabel.textContent = "放大特寫";
+        zoomBtn.className = "min-h-[44px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-300 hover:bg-slate-100";
+        minimapBar.classList.add("hidden");
+      }
+
+      // 操作區引導小提示
+      const guideText = document.getElementById("canvas-guidance-text");
+      if (state.part === 1) {
+        guideText.textContent = "點擊、拖曳或滑動鋪設間隔與種樹";
+      } else if (state.part === 2) {
+        guideText.textContent = "先種樹看間隔數，再調整每段長度對齊道路";
+      } else if (state.part === 3) {
+        guideText.textContent = "鋪設間隔、新增空白段並種上對應的樹";
+      } else {
+        guideText.textContent = "觀察四個數值的動態連動關係";
+      }
+    }
+
+    // =========================================================================
+    // SVG 繪圖核心（高對比、灰色實線 #94a3b8 等分線、放大特寫視角）
+    // =========================================================================
+    const SVG_W = 840;
+    const SVG_H = 360;
+    const ROAD_X = 76;
+    const ROAD_W = 688;
+    const ROAD_Y = 200;
+
+    /** 繪製小樹 SVG 字串 */
+    function svgTreeMarkup(cx, baseY, scale = 1, animate = false) {
+      const cls = animate ? "svg-pop" : "";
+      return `
+        <g transform="translate(${cx}, ${baseY}) scale(${scale})" class="${cls}" pointer-events="none">
+          <!-- 樹幹 -->
+          <rect x="-5.5" y="-26" width="11" height="26" rx="3" fill="#92400e" />
+          <!-- 樹冠底層 -->
+          <circle cx="0" cy="-42" r="22" fill="#059669" />
+          <circle cx="-13" cy="-34" r="14" fill="#047857" />
+          <circle cx="13" cy="-34" r="14" fill="#047857" />
+          <!-- 樹冠亮面 -->
+          <circle cx="-4" cy="-48" r="13" fill="#10b981" />
+          <circle cx="6" cy="-41" r="8" fill="#34d399" opacity="0.65" />
+        </g>
+      `;
+    }
+
+    /** 繪製端點障礙（溫和可愛小房子，代表此端點不種樹） */
+    function svgHouseMarkup(cx, baseY) {
+      return `
+        <g transform="translate(${cx}, ${baseY})" pointer-events="none">
+          <rect x="-15" y="-28" width="30" height="28" rx="3" fill="#e2e8f0" stroke="#64748b" stroke-width="2" />
+          <polygon points="-19,-26 0,-44 19,-26" fill="#94a3b8" stroke="#475569" stroke-width="2" stroke-linejoin="round" />
+          <rect x="-5" y="-15" width="10" height="15" rx="1.5" fill="#64748b" />
+          <text x="0" y="18" text-anchor="middle" font-size="11" font-weight="800" fill="#64748b">不種</text>
+        </g>
+      `;
+    }
+
+    /** 繪製「樹與間隔」一對一配對弧線（發展數學結構的核心視覺鷹架） */
+    function svgPairingArcs(intervalCenters, treePositions, rule) {
+      let html = `<g pointer-events="none">`;
+      const pairCount = Math.min(intervalCenters.length, treePositions.length);
+
+      for (let i = 0; i < pairCount; i++) {
+        // 決定每個間隔配對哪一棵樹
+        const ix = intervalCenters[i];
+        const tx = rule === "none" ? treePositions[i] : treePositions[i];
+        if (ix === undefined || tx === undefined) continue;
+
+        const midX = (ix + tx) / 2;
+        const arcY = ROAD_Y - 88;
+        html += `
+          <path d="M ${tx} ${ROAD_Y - 68} Q ${midX} ${arcY - 22} ${ix} ${ROAD_Y - 12}"
+                fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round" />
+          <circle cx="${midX}" cy="${arcY - 5}" r="11" fill="#fef3c7" stroke="#d97706" stroke-width="2" />
+          <text x="${midX}" y="${arcY - 1}" text-anchor="middle" font-size="11" font-weight="900" fill="#b45309">${i + 1}</text>
+        `;
+      }
+
+      // 凸顯多出 1 棵樹（兩端都種）或少 1 棵樹（兩端都不種）
+      if (rule === "both" && treePositions.length === intervalCenters.length + 1 && intervalCenters.length > 0) {
+        const lastTx = treePositions[treePositions.length - 1];
+        html += `
+          <g>
+            <rect x="${lastTx - 38}" y="${ROAD_Y - 118}" width="76" height="28" rx="14" fill="#059669" />
+            <text x="${lastTx}" y="${ROAD_Y - 100}" text-anchor="middle" font-size="13" font-weight="900" fill="#ffffff">多出 +1 棵</text>
+            <line x1="${lastTx}" y1="${ROAD_Y - 90}" x2="${lastTx}" y2="${ROAD_Y - 70}" stroke="#059669" stroke-width="3" />
+          </g>
+        `;
+      } else if (rule === "none" && intervalCenters.length === treePositions.length + 1 && intervalCenters.length > 0) {
+        const lastIx = intervalCenters[intervalCenters.length - 1];
+        html += `
+          <g>
+            <rect x="${lastIx - 44}" y="${ROAD_Y - 114}" width="88" height="28" rx="14" fill="#d97706" />
+            <text x="${lastIx}" y="${ROAD_Y - 96}" text-anchor="middle" font-size="12" font-weight="900" fill="#ffffff">這段沒配到樹</text>
+            <line x1="${lastIx}" y1="${ROAD_Y - 86}" x2="${lastIx}" y2="${ROAD_Y - 12}" stroke="#d97706" stroke-width="2.5" stroke-dasharray="4 3" />
+          </g>
+        `;
+      } else if (rule === "one" && intervalCenters.length > 0 && treePositions.length === intervalCenters.length) {
+        html += `
+          <rect x="${SVG_W / 2 - 74}" y="22" width="148" height="28" rx="14" fill="#059669" />
+          <text x="${SVG_W / 2}" y="41" text-anchor="middle" font-size="13" font-weight="900" fill="#ffffff">✨ 樹和間隔剛好 1 對 1</text>
+        `;
+      }
+
+      html += `</g>`;
+      return html;
+    }
+
+    /** 繪製頂部或底部總長度藍色標尺括弧 */
+    function svgTotalLengthBracket(x1, x2, y, labelText, color = "#2563eb") {
+      if (x2 <= x1 + 4) return "";
+      const mid = (x1 + x2) / 2;
+      return `
+        <g pointer-events="none">
+          <path d="M ${x1} ${y - 8} L ${x1} ${y + 6} L ${x2} ${y + 6} L ${x2} ${y - 8}"
+                fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <rect x="${mid - 64}" y="${y + 12}" width="128" height="28" rx="14" fill="#eff6ff" stroke="${color}" stroke-width="2" />
+          <text x="${mid}" y="${y + 31}" text-anchor="middle" font-size="14" font-weight="900" fill="${color}">${labelText}</text>
+        </g>
+      `;
+    }
+
+    /** 根據放大特寫設定更新主 SVG 的 viewBox */
+    function applyZoomViewBox(svgEl) {
+      if (!state.isZoomed) {
+        svgEl.setAttribute("viewBox", `0 0 ${SVG_W} ${SVG_H}`);
+      } else {
+        const viewW = SVG_W * 0.52;
+        const viewH = SVG_H * 0.62;
+        const minX = 0;
+        const maxX = SVG_W - viewW;
+        const x = Math.max(minX, Math.min(maxX, state.zoomCenterRatio * SVG_W - viewW / 2));
+        const y = ROAD_Y - viewH * 0.62;
+        svgEl.setAttribute("viewBox", `${x.toFixed(1)} ${y.toFixed(1)} ${viewW.toFixed(1)} ${viewH.toFixed(1)}`);
+      }
+    }
+
+    /** 建構完整道路 SVG 內容（可供主畫布與答對回顧彈窗共用） */
+    function buildRoadSVGContent(forSnapshot = false) {
+      const ruleInfo = RULE_META[state.rule];
+      const trial = getCurrentTrial();
+      let markup = "";
+
+      // 背景柔光地面線
+      markup += `<rect x="20" y="${ROAD_Y + 34}" width="${SVG_W - 40}" height="10" rx="5" fill="#e2e8f0" opacity="0.6" />`;
+
+      // =====================================================================
+      // PART 1：給總長、間隔距離 → 求棵數
+      // =====================================================================
+      if (state.part === 1 && trial) {
+        const k = trial.targetIntervals;
+        const segW = ROAD_W / k;
+
+        // 道路底層框架
+        markup += `<rect x="${ROAD_X}" y="${ROAD_Y}" width="${ROAD_W}" height="38" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2.5" />`;
+
+        // 間隔插槽（可點擊 / 滑動塗色 / 拖曳放入）
+        const intervalCenters = [];
+        for (let i = 0; i < k; i++) {
+          const sx = ROAD_X + i * segW;
+          const filled = state.p1Intervals[i];
+          const isHint = !forSnapshot && state.hintTarget === "p1-interval" && !filled;
+          if (filled) intervalCenters.push(sx + segW / 2);
+
+          markup += `
+            <g data-hit="p1-interval" data-idx="${i}" class="cursor-pointer ${isHint ? "hint-pulse" : ""}">
+              <rect x="${sx + 2}" y="${ROAD_Y + 2}" width="${segW - 4}" height="34" rx="6"
+                    fill="${filled ? "#fef3c7" : "#ffffff"}"
+                    stroke="${filled ? "#d97706" : "#94a3b8"}"
+                    stroke-width="${filled ? 2.5 : 1.5}"
+                    stroke-dasharray="${filled ? "none" : "6 4"}" />
+              <text x="${sx + segW / 2}" y="${ROAD_Y + 24}" text-anchor="middle"
+                    font-size="${segW < 95 ? 12 : 14}" font-weight="900"
+                    fill="${filled ? "#7c3aed" : "#94a3b8"}" pointer-events="none">
+                ${filled ? `${trial.intervalDist} 公尺` : `點我鋪間隔`}
+              </text>
+            </g>
+          `;
+
+          // 灰色實線等分提示線 (#94a3b8)
+          if (i > 0) {
+            markup += `<line x1="${sx}" y1="${ROAD_Y - 12}" x2="${sx}" y2="${ROAD_Y + 46}" stroke="#94a3b8" stroke-width="2" pointer-events="none" />`;
+          }
+        }
+
+        // 起點與終點灰色實線刻度 (#94a3b8) + 公尺刻度標籤
+        for (let i = 0; i <= k; i++) {
+          const tx = ROAD_X + i * segW;
+          markup += `
+            <line x1="${tx}" y1="${ROAD_Y + 38}" x2="${tx}" y2="${ROAD_Y + 48}" stroke="#94a3b8" stroke-width="2" />
+            <text x="${tx}" y="${ROAD_Y + 62}" text-anchor="middle" font-size="12" font-weight="800" fill="#64748b">${i * trial.intervalDist}m</text>
+          `;
+        }
+
+        // 總長度藍色括弧
+        markup += svgTotalLengthBracket(ROAD_X, ROAD_X + ROAD_W, ROAD_Y + 76, `總長 ${trial.totalLength} 公尺`);
+
+        // 端點不種樹的小房子標示
+        if (!ruleInfo.leftPlantable) markup += svgHouseMarkup(ROAD_X, ROAD_Y);
+        if (!ruleInfo.rightPlantable) markup += svgHouseMarkup(ROAD_X + ROAD_W, ROAD_Y);
+
+        // 合法植樹點（大觸控目標 >= 44px）
+        const treeStartIdx = ruleInfo.leftPlantable ? 0 : 1;
+        const treeEndIdx = ruleInfo.rightPlantable ? k : k - 1;
+        const plantedXs = [];
+
+        let spotIdx = 0;
+        for (let node = treeStartIdx; node <= treeEndIdx; node++) {
+          const cx = ROAD_X + node * segW;
+          const planted = state.p1Trees[spotIdx];
+          const isHint = !forSnapshot && state.hintTarget === "p1-tree" && !planted;
+          if (planted) plantedXs.push(cx);
+
+          markup += `
+            <g data-hit="p1-tree" data-idx="${spotIdx}" class="cursor-pointer ${isHint ? "hint-pulse" : ""}">
+              <!-- 擴大隱形觸控區確保 >= 44px -->
+              <rect x="${cx - 26}" y="${ROAD_Y - 76}" width="52" height="80" fill="transparent" />
+              ${planted
+                ? svgTreeMarkup(cx, ROAD_Y, 1, !forSnapshot)
+                : `
+                  <circle cx="${cx}" cy="${ROAD_Y - 22}" r="18" fill="#ecfdf5" stroke="#059669" stroke-width="2.5" stroke-dasharray="5 3" />
+                  <text x="${cx}" y="${ROAD_Y - 17}" text-anchor="middle" font-size="16" font-weight="900" fill="#059669" pointer-events="none">＋</text>
+                `
+              }
+            </g>
+          `;
+          spotIdx++;
+        }
+
+        // 一對一配對視覺線
+        if (state.showPairing || forSnapshot) {
+          markup += svgPairingArcs(intervalCenters, plantedXs, state.rule);
+        }
+      }
+
+      // =====================================================================
+      // PART 2：給總長、棵數 → 求間隔距離
+      // =====================================================================
+      else if (state.part === 2 && trial) {
+        const treeCount = state.p2TreeCount;
+        const k = getP2IntervalCount(treeCount, state.rule);
+        const testDist = state.p2TestDist;
+        const isTreeHint = !forSnapshot && state.hintTarget === "p2-tree";
+        const isDistHint = !forSnapshot && state.hintTarget === "p2-dist";
+
+        // 藍色固定總長道路（點擊此道路亦可快速種樹）
+        markup += `
+          <g data-hit="p2-road" class="cursor-pointer ${isTreeHint ? "hint-pulse" : ""}">
+            <rect x="${ROAD_X}" y="${ROAD_Y}" width="${ROAD_W}" height="36" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2.5" />
+            <text x="${ROAD_X + ROAD_W / 2}" y="${ROAD_Y + 23}" text-anchor="middle" font-size="14" font-weight="900" fill="#1d4ed8" pointer-events="none">
+              ${treeCount === 0 ? `目標道路：總長 ${trial.totalLength} 公尺（點這裡或下方種樹）` : `目標道路總長：${trial.totalLength} 公尺（分成 ${k} 個等長間隔）`}
+            </text>
+          </g>
+        `;
+
+        // 端點不種樹標示
+        if (!ruleInfo.leftPlantable) markup += svgHouseMarkup(ROAD_X, ROAD_Y);
+        if (!ruleInfo.rightPlantable) markup += svgHouseMarkup(ROAD_X + ROAD_W, ROAD_Y);
+
+        // 動態平分線與種上的樹
+        const intervalCenters = [];
+        const plantedXs = [];
+
+        if (k > 0) {
+          const segW = ROAD_W / k;
+          for (let i = 0; i < k; i++) {
+            const sx = ROAD_X + i * segW;
+            intervalCenters.push(sx + segW / 2);
+            if (i > 0) {
+              // 灰色實線等分線 (#94a3b8)
+              markup += `<line x1="${sx}" y1="${ROAD_Y - 12}" x2="${sx}" y2="${ROAD_Y + 44}" stroke="#94a3b8" stroke-width="2.5" />`;
+            }
+            // 在道路上方顯示每個間隔問號或試測值
+            markup += `
+              <rect x="${sx + segW / 2 - 28}" y="${ROAD_Y + 4}" width="56" height="28" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" pointer-events="none" />
+              <text x="${sx + segW / 2}" y="${ROAD_Y + 23}" text-anchor="middle" font-size="13" font-weight="900" fill="#7c3aed" pointer-events="none">
+                ${testDist > 0 ? `${testDist}m` : `? m`}
+              </text>
+            `;
+          }
+        }
+
+        // 計算每棵樹的位置（點樹可移除最後一棵，方便修正）
+        for (let t = 0; t < treeCount; t++) {
+          let ratio = 0;
+          if (state.rule === "both") {
+            ratio = treeCount === 1 ? 0 : t / (treeCount - 1);
+          } else if (state.rule === "one") {
+            ratio = t / treeCount;
+          } else {
+            ratio = (t + 1) / (treeCount + 1);
+          }
+          const cx = ROAD_X + ratio * ROAD_W;
+          plantedXs.push(cx);
+          markup += `
+            <g data-hit="p2-remove-tree" class="cursor-pointer">
+              <rect x="${cx - 24}" y="${ROAD_Y - 72}" width="48" height="72" fill="transparent" />
+              ${svgTreeMarkup(cx, ROAD_Y, 1, false)}
+            </g>
+          `;
+        }
+
+        // 下方動態試測尺（把 k 個「試測間隔距離」實際排出來跟 總長度 比比看！）
+        const rulerY = ROAD_Y + 62;
+        const unitPx = ROAD_W / trial.totalLength; // 1 公尺對應的像素寬度
+
+        // 參考目標終點虛線（讓學生一眼看出有沒有剛好對齊總長）
+        markup += `
+          <line x1="${ROAD_X + ROAD_W}" y1="${ROAD_Y + 36}" x2="${ROAD_X + ROAD_W}" y2="${rulerY + 50}" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5 4" />
+          <text x="${ROAD_X + ROAD_W}" y="${rulerY + 64}" text-anchor="middle" font-size="12" font-weight="900" fill="#2563eb">目標 ${trial.totalLength}m</text>
+        `;
+
+        if (k > 0) {
+          const totalTestL = k * testDist;
+          const isExact = totalTestL === trial.totalLength;
+          const isOver = totalTestL > trial.totalLength;
+
+          if (testDist === 0) {
+            markup += `
+              <g data-hit="p2-add-dist" class="cursor-pointer ${isDistHint ? "hint-pulse" : ""}">
+                <rect x="${ROAD_X}" y="${rulerY}" width="${ROAD_W}" height="38" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4" />
+                <text x="${ROAD_X + ROAD_W / 2}" y="${rulerY + 24}" text-anchor="middle" font-size="14" font-weight="900" fill="#7c3aed">
+                  📏 請點下方「間隔 +1 公尺」或點此處開始試測每段長度
+                </text>
+              </g>
+            `;
+          } else {
+            // 繪製實際拼出來的 k 段試測長度（超出畫面時自動裁切提示）
+            const maxVisibleX = SVG_W - 24;
+            for (let i = 0; i < k; i++) {
+              const bx = ROAD_X + i * testDist * unitPx;
+              const bw = testDist * unitPx;
+              if (bx > maxVisibleX) break;
+              const clippedW = Math.min(bw, maxVisibleX - bx);
+              const fillCol = isExact ? "#dcfce7" : isOver ? "#fee2e2" : "#fef3c7";
+              const strokeCol = isExact ? "#059669" : isOver ? "#dc2626" : "#d97706";
+              markup += `
+                <rect x="${bx + 1}" y="${rulerY}" width="${Math.max(4, clippedW - 2)}" height="36" rx="6"
+                      fill="${fillCol}" stroke="${strokeCol}" stroke-width="2.5" />
+                ${clippedW > 36 ? `<text x="${bx + clippedW / 2}" y="${rulerY + 23}" text-anchor="middle" font-size="13" font-weight="900" fill="#7c3aed">${testDist}m</text>` : ""}
+              `;
+            }
+
+            // 狀態比對文字標籤
+            const diffL = Math.abs(trial.totalLength - totalTestL);
+            const statusMsg = isExact
+              ? `✨ 剛剛好！${k} 個 ${testDist} 公尺 = ${totalTestL} 公尺`
+              : isOver
+                ? `目前合計 ${totalTestL} 公尺（超出目標 ${diffL} 公尺，試著減小一點）`
+                : `目前合計 ${totalTestL} 公尺（還差 ${diffL} 公尺，試著增加一點）`;
+            const badgeBg = isExact ? "#ecfdf5" : isOver ? "#fef2f2" : "#fffbeb";
+            const badgeFg = isExact ? "#047857" : isOver ? "#b91c1c" : "#b45309";
+            const badgeBorder = isExact ? "#10b981" : isOver ? "#f87171" : "#f59e0b";
+
+            markup += `
+              <rect x="${ROAD_X}" y="${rulerY + 46}" width="460" height="30" rx="15" fill="${badgeBg}" stroke="${badgeBorder}" stroke-width="2" />
+              <text x="${ROAD_X + 230}" y="${rulerY + 66}" text-anchor="middle" font-size="13" font-weight="900" fill="${badgeFg}">${statusMsg}</text>
+            `;
+          }
+        }
+
+        if (state.showPairing || forSnapshot) {
+          markup += svgPairingArcs(intervalCenters, plantedXs, state.rule);
+        }
+      }
+
+      // =====================================================================
+      // PART 3：給間隔距離、棵數 → 求總長度
+      // =====================================================================
+      else if (state.part === 3 && trial) {
+        const slotCount = state.p3Slots.length;
+        const filledCount = getP3FilledCount();
+        const maxSlotsDisplay = Math.max(5, slotCount);
+        const segW = Math.min(130, ROAD_W / maxSlotsDisplay);
+        const startX = ROAD_X;
+
+        const intervalCenters = [];
+
+        // 繪製每個路段插槽（預設為空白未選取狀態，數值為 0）
+        for (let i = 0; i < slotCount; i++) {
+          const sx = startX + i * segW;
+          const filled = state.p3Slots[i];
+          const isHint = !forSnapshot && state.hintTarget === "p3-interval" && !filled;
+          if (filled) intervalCenters.push(sx + segW / 2);
+
+          markup += `
+            <g data-hit="p3-slot" data-idx="${i}" class="cursor-pointer ${isHint ? "hint-pulse" : ""}">
+              <rect x="${sx + 2}" y="${ROAD_Y}" width="${segW - 4}" height="38" rx="8"
+                    fill="${filled ? "#fef3c7" : "#ffffff"}"
+                    stroke="${filled ? "#d97706" : "#94a3b8"}"
+                    stroke-width="${filled ? 2.5 : 2}"
+                    stroke-dasharray="${filled ? "none" : "6 4"}" />
+              <text x="${sx + segW / 2}" y="${ROAD_Y + 24}" text-anchor="middle"
+                    font-size="${segW < 95 ? 12 : 14}" font-weight="900"
+                    fill="${filled ? "#7c3aed" : "#94a3b8"}" pointer-events="none">
+                ${filled ? `${trial.intervalDist} 公尺` : `空白段 (0)`}
+              </text>
+            </g>
+          `;
+
+          // 灰色實線等分線 (#94a3b8)
+          if (i > 0) {
+            markup += `<line x1="${sx}" y1="${ROAD_Y - 12}" x2="${sx}" y2="${ROAD_Y + 46}" stroke="#94a3b8" stroke-width="2" pointer-events="none" />`;
+          }
+        }
+
+        // 公尺累積刻度（針對已鋪設的連續段）
+        for (let i = 0; i <= filledCount; i++) {
+          const tx = startX + i * segW;
+          markup += `
+            <line x1="${tx}" y1="${ROAD_Y + 38}" x2="${tx}" y2="${ROAD_Y + 48}" stroke="#94a3b8" stroke-width="2" />
+            <text x="${tx}" y="${ROAD_Y + 62}" text-anchor="middle" font-size="12" font-weight="800" fill="#64748b">${i * trial.intervalDist}m</text>
+          `;
+        }
+
+        // 目前累積總長度藍色括弧
+        if (filledCount > 0) {
+          markup += svgTotalLengthBracket(
+            startX,
+            startX + filledCount * segW,
+            ROAD_Y + 76,
+            `目前總長 ${filledCount * trial.intervalDist} 公尺`
+          );
+
+          // 端點不種樹小房子
+          if (!ruleInfo.leftPlantable) markup += svgHouseMarkup(startX, ROAD_Y);
+          if (!ruleInfo.rightPlantable) markup += svgHouseMarkup(startX + filledCount * segW, ROAD_Y);
+
+          // 合法植樹點
+          const treeStartIdx = ruleInfo.leftPlantable ? 0 : 1;
+          const treeEndIdx = ruleInfo.rightPlantable ? filledCount : filledCount - 1;
+          const plantedXs = [];
+
+          let spotIdx = 0;
+          for (let node = treeStartIdx; node <= treeEndIdx; node++) {
+            const cx = startX + node * segW;
+            const planted = state.p3Trees[spotIdx];
+            const isHint = !forSnapshot && state.hintTarget === "p3-tree" && !planted;
+            if (planted) plantedXs.push(cx);
+
+            markup += `
+              <g data-hit="p3-tree" data-idx="${spotIdx}" class="cursor-pointer ${isHint ? "hint-pulse" : ""}">
+                <rect x="${cx - 26}" y="${ROAD_Y - 76}" width="52" height="80" fill="transparent" />
+                ${planted
+                  ? svgTreeMarkup(cx, ROAD_Y, 1, !forSnapshot)
+                  : `
+                    <circle cx="${cx}" cy="${ROAD_Y - 22}" r="18" fill="#ecfdf5" stroke="#059669" stroke-width="2.5" stroke-dasharray="5 3" />
+                    <text x="${cx}" y="${ROAD_Y - 17}" text-anchor="middle" font-size="16" font-weight="900" fill="#059669" pointer-events="none">＋</text>
+                  `
+                }
+              </g>
+            `;
+            spotIdx++;
+          }
+
+          if (state.showPairing || forSnapshot) {
+            markup += svgPairingArcs(intervalCenters, plantedXs, state.rule);
+          }
+        }
+      }
+
+      // =====================================================================
+      // PART 4：動態變化觀察室（即時連動呈現數學結構）
+      // =====================================================================
+      else if (state.part === 4) {
+        const k = state.p4Intervals;
+        const d = state.p4Dist;
+        const totalL = k * d;
+        const segW = ROAD_W / k;
+
+        markup += `<rect x="${ROAD_X}" y="${ROAD_Y}" width="${ROAD_W}" height="38" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="2.5" />`;
+
+        const intervalCenters = [];
+        for (let i = 0; i < k; i++) {
+          const sx = ROAD_X + i * segW;
+          intervalCenters.push(sx + segW / 2);
+          if (i > 0) {
+            markup += `<line x1="${sx}" y1="${ROAD_Y - 12}" x2="${sx}" y2="${ROAD_Y + 46}" stroke="#94a3b8" stroke-width="2" />`;
+          }
+          markup += `
+            <text x="${sx + segW / 2}" y="${ROAD_Y + 24}" text-anchor="middle"
+                  font-size="${segW < 90 ? 12 : 14}" font-weight="900" fill="#7c3aed">${d}m</text>
+          `;
+        }
+
+        for (let i = 0; i <= k; i++) {
+          const tx = ROAD_X + i * segW;
+          markup += `
+            <line x1="${tx}" y1="${ROAD_Y + 38}" x2="${tx}" y2="${ROAD_Y + 48}" stroke="#94a3b8" stroke-width="2" />
+            <text x="${tx}" y="${ROAD_Y + 62}" text-anchor="middle" font-size="12" font-weight="800" fill="#64748b">${i * d}m</text>
+          `;
+        }
+
+        markup += svgTotalLengthBracket(ROAD_X, ROAD_X + ROAD_W, ROAD_Y + 76, `總長 ${totalL} 公尺`);
+
+        if (!ruleInfo.leftPlantable) markup += svgHouseMarkup(ROAD_X, ROAD_Y);
+        if (!ruleInfo.rightPlantable) markup += svgHouseMarkup(ROAD_X + ROAD_W, ROAD_Y);
+
+        const treeStartIdx = ruleInfo.leftPlantable ? 0 : 1;
+        const treeEndIdx = ruleInfo.rightPlantable ? k : k - 1;
+        const plantedXs = [];
+
+        for (let node = treeStartIdx; node <= treeEndIdx; node++) {
+          const cx = ROAD_X + node * segW;
+          plantedXs.push(cx);
+          markup += svgTreeMarkup(cx, ROAD_Y, 1, false);
+        }
+
+        if (state.showPairing) {
+          markup += svgPairingArcs(intervalCenters, plantedXs, state.rule);
+        }
+      }
+
+      return markup;
+    }
+
+    function renderMainSVG() {
+      const svgEl = document.getElementById("main-svg");
+      svgEl.innerHTML = buildRoadSVGContent(false);
+      applyZoomViewBox(svgEl);
+    }
+
+    /** 繪製放大特寫專用的頂部縮圖導覽條 */
+    function renderMinimap() {
+      const mini = document.getElementById("minimap-svg");
+      const viewW = SVG_W * 0.52;
+      const maxX = SVG_W - viewW;
+      const vx = Math.max(0, Math.min(maxX, state.zoomCenterRatio * SVG_W - viewW / 2));
+      const scaleX = 800 / SVG_W;
+
+      mini.innerHTML = `
+        <rect x="${ROAD_X * scaleX}" y="14" width="${ROAD_W * scaleX}" height="12" rx="4" fill="#cbd5e1" />
+        <rect x="${vx * scaleX}" y="3" width="${viewW * scaleX}" height="34" rx="6"
+              fill="rgba(37, 99, 235, 0.22)" stroke="#2563eb" stroke-width="3" />
+      `;
+    }
+
+    // =========================================================================
+    // 底部教具列渲染（支援點擊＋拖曳放入畫布）
+    // =========================================================================
+    function renderToolbox() {
+      const box = document.getElementById("toolbox-container");
+      const submitWrap = document.getElementById("submit-container");
+      const trial = getCurrentTrial();
+
+      if (state.part === 4) {
+        submitWrap.classList.add("hidden");
+        box.innerHTML = `
+          <div class="flex flex-wrap items-center gap-3 w-full">
+            <!-- 動態調整間隔數 -->
+            <div class="flex items-center gap-2 bg-amber-50 border-2 border-amber-300 rounded-2xl px-3 py-1.5">
+              <span class="text-xs sm:text-sm font-extrabold text-amber-900">🟧 間隔數：</span>
+              <button type="button" id="p4-k-minus" class="min-w-[44px] min-h-[44px] rounded-xl bg-white border-2 border-amber-400 font-black text-lg text-amber-900 active:scale-95">−</button>
+              <span class="w-8 text-center text-lg font-black text-amber-800">${state.p4Intervals}</span>
+              <button type="button" id="p4-k-plus" class="min-w-[44px] min-h-[44px] rounded-xl bg-white border-2 border-amber-400 font-black text-lg text-amber-900 active:scale-95">＋</button>
+            </div>
+
+            <!-- 動態調整每段間隔距離 -->
+            <div class="flex items-center gap-2 bg-purple-50 border-2 border-purple-300 rounded-2xl px-3 py-1.5">
+              <span class="text-xs sm:text-sm font-extrabold text-purple-900">📏 每段間隔：</span>
+              <button type="button" id="p4-d-minus" class="min-w-[44px] min-h-[44px] rounded-xl bg-white border-2 border-purple-400 font-black text-lg text-purple-900 active:scale-95">−</button>
+              <span class="w-14 text-center text-lg font-black text-purple-800">${state.p4Dist} m</span>
+              <button type="button" id="p4-d-plus" class="min-w-[44px] min-h-[44px] rounded-xl bg-white border-2 border-purple-400 font-black text-lg text-purple-900 active:scale-95">＋</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("p4-k-minus").onclick = () => {
+          if (state.p4Intervals > 1) { state.p4Intervals--; renderAll(); }
+        };
+        document.getElementById("p4-k-plus").onclick = () => {
+          if (state.p4Intervals < 8) { state.p4Intervals++; renderAll(); }
+        };
+        document.getElementById("p4-d-minus").onclick = () => {
+          if (state.p4Dist > 1) { state.p4Dist--; renderAll(); }
+        };
+        document.getElementById("p4-d-plus").onclick = () => {
+          if (state.p4Dist < 10) { state.p4Dist++; renderAll(); }
+        };
+        return;
+      }
+
+      submitWrap.classList.remove("hidden");
+
+      if (state.part === 1 && trial) {
+        const hintInt = state.hintTarget === "p1-interval" ? "hint-pulse" : "";
+        const hintTree = state.hintTarget === "p1-tree" ? "hint-pulse" : "";
+        box.innerHTML = `
+          <button type="button" data-tool="p1-interval" class="touch-lock min-h-[52px] px-4 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 active:scale-95 border-2 border-amber-400 text-amber-950 font-extrabold text-sm sm:text-base flex items-center gap-2 shadow-sm ${hintInt}">
+            <span>📏</span><span>間隔積木 (${trial.intervalDist}m)</span>
+          </button>
+          <button type="button" data-tool="p1-tree" class="touch-lock min-h-[52px] px-4 py-2 rounded-2xl bg-emerald-100 hover:bg-emerald-200 active:scale-95 border-2 border-emerald-400 text-emerald-950 font-extrabold text-sm sm:text-base flex items-center gap-2 shadow-sm ${hintTree}">
+            <span>🌳</span><span>種一棵樹</span>
+          </button>
+          <span class="hidden lg:inline text-xs font-bold text-slate-500">💡 點擊按鈕或直接拖曳到畫布，也可用手指在畫布上滑動連續鋪設！</span>
+        `;
+      } else if (state.part === 2 && trial) {
+        const hintTree = state.hintTarget === "p2-tree" ? "hint-pulse" : "";
+        const hintDist = state.hintTarget === "p2-dist" ? "hint-pulse" : "";
+        box.innerHTML = `
+          <button type="button" data-tool="p2-add-tree" class="touch-lock min-h-[52px] px-4 py-2 rounded-2xl bg-emerald-100 hover:bg-emerald-200 active:scale-95 border-2 border-emerald-400 text-emerald-950 font-extrabold text-sm sm:text-base flex items-center gap-2 shadow-sm ${hintTree}">
+            <span>🌳</span><span>種一棵樹</span>
+          </button>
+          <button type="button" data-tool="p2-remove-tree" class="min-h-[52px] px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 border-2 border-slate-300 text-slate-700 font-extrabold text-sm flex items-center gap-1">
+            <span>➖</span><span>拿掉一棵</span>
+          </button>
+          <div class="flex items-center gap-1.5 bg-purple-50 border-2 border-purple-300 rounded-2xl px-2.5 py-1 ${hintDist}">
+            <span class="text-xs sm:text-sm font-extrabold text-purple-900">📏 試測每段：</span>
+            <button type="button" data-tool="p2-dist-minus" class="min-w-[44px] min-h-[44px] rounded-xl bg-white hover:bg-purple-100 border-2 border-purple-300 font-black text-purple-900">−1m</button>
+            <button type="button" data-tool="p2-dist-plus" class="touch-lock min-w-[48px] min-h-[44px] px-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-black shadow-sm">＋1m</button>
+          </div>
+        `;
+      } else if (state.part === 3 && trial) {
+        const hintAdd = state.hintTarget === "p3-add-slot" ? "hint-pulse" : "";
+        const hintInt = state.hintTarget === "p3-interval" ? "hint-pulse" : "";
+        const hintTree = state.hintTarget === "p3-tree" ? "hint-pulse" : "";
+        box.innerHTML = `
+          <button type="button" data-tool="p3-add-slot" class="min-h-[52px] px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 border-2 border-slate-400 text-slate-800 font-extrabold text-sm sm:text-base flex items-center gap-1.5 shadow-sm ${hintAdd}">
+            <span>➕</span><span>新增空白段</span>
+          </button>
+          <button type="button" data-tool="p3-interval" class="touch-lock min-h-[52px] px-4 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 active:scale-95 border-2 border-amber-400 text-amber-950 font-extrabold text-sm sm:text-base flex items-center gap-2 shadow-sm ${hintInt}">
+            <span>📏</span><span>鋪設間隔 (${trial.intervalDist}m)</span>
+          </button>
+          <button type="button" data-tool="p3-tree" class="touch-lock min-h-[52px] px-4 py-2 rounded-2xl bg-emerald-100 hover:bg-emerald-200 active:scale-95 border-2 border-emerald-400 text-emerald-950 font-extrabold text-sm sm:text-base flex items-center gap-2 shadow-sm ${hintTree}">
+            <span>🌳</span><span>種一棵樹</span>
+          </button>
+        `;
+      }
+
+      bindToolboxEvents();
+    }
+
+    // =========================================================================
+    // 具體操作動作函式（統一處理 Tap / Drag / Swipe-to-Paint）
+    // =========================================================================
+    function applyP1Interval(idx, forceState = null, source = "tap") {
+      const next = forceState !== null ? forceState : !state.p1Intervals[idx];
+      if (state.p1Intervals[idx] === next) return false;
+      pushHistory();
+      state.p1Intervals[idx] = next;
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", `p1_interval_${idx}`, next ? "fill" : "clear");
+      renderAll();
+      return true;
+    }
+
+    function applyP1Tree(idx, forceState = null, source = "tap") {
+      const next = forceState !== null ? forceState : !state.p1Trees[idx];
+      if (state.p1Trees[idx] === next) return false;
+      pushHistory();
+      state.p1Trees[idx] = next;
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", `p1_tree_${idx}`, next ? "plant" : "remove");
+      renderAll();
+      return true;
+    }
+
+    function applyP2AddTree(source = "tap") {
+      const trial = getCurrentTrial();
+      const maxTrees = trial ? Math.min(10, trial.targetTrees + 3) : 9;
+      if (state.p2TreeCount >= maxTrees) {
+        showToast("🌳", "道路上的樹已經很密囉，可以先檢查數量對不對！");
+        return;
+      }
+      pushHistory();
+      state.p2TreeCount += 1;
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", "p2_add_tree", `count=${state.p2TreeCount}`);
+      renderAll();
+    }
+
+    function applyP2RemoveTree(source = "tap") {
+      if (state.p2TreeCount <= 0) return;
+      pushHistory();
+      state.p2TreeCount -= 1;
+      if (getP2IntervalCount(state.p2TreeCount, state.rule) === 0) {
+        state.p2TestDist = 0;
+      }
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", "p2_remove_tree", `count=${state.p2TreeCount}`);
+      renderAll();
+    }
+
+    function applyP2ChangeDist(delta, source = "tap") {
+      const trial = getCurrentTrial();
+      const k = getP2IntervalCount(state.p2TreeCount, state.rule);
+      if (k === 0 && delta > 0) {
+        showToast("🌱", "先在道路上種上小樹，出現間隔後就可以開始試測長度囉！");
+        state.hintTarget = "p2-tree";
+        renderAll();
+        return;
+      }
+      const next = Math.max(0, Math.min(trial ? trial.totalLength : 12, state.p2TestDist + delta));
+      if (next === state.p2TestDist) return;
+      pushHistory();
+      state.p2TestDist = next;
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", "p2_test_dist", `dist=${next}`);
+      renderAll();
+    }
+
+    function applyP3AddBlankSlot() {
+      if (state.p3Slots.length >= 8) {
+        showToast("📏", "最多可以新增到 8 個空白段喔！");
+        return;
+      }
+      pushHistory();
+      // 新增的空白段預設為 false（未選取狀態，數值為 0）
+      state.p3Slots.push(false);
+      state.hintTarget = null;
+      logEvent("tap", "p3_add_blank_slot", `slots=${state.p3Slots.length}`);
+      renderAll();
+    }
+
+    function applyP3ToggleSlot(idx, forceState = null, source = "tap") {
+      const filledCount = getP3FilledCount();
+      const curr = state.p3Slots[idx];
+      const target = forceState !== null ? forceState : !curr;
+      if (curr === target) return false;
+
+      pushHistory();
+      if (target) {
+        // 保持道路從左側起點連續鋪設
+        const nextIdx = state.p3Slots.indexOf(false);
+        if (nextIdx !== -1) state.p3Slots[nextIdx] = true;
+      } else {
+        // 從最右側已鋪設段移除，確保道路不斷裂
+        const lastFilled = state.p3Slots.lastIndexOf(true);
+        if (lastFilled !== -1) state.p3Slots[lastFilled] = false;
+      }
+      syncP3TreesArray();
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", `p3_slot_${idx}`, `filled=${getP3FilledCount()}`);
+      renderAll();
+      return true;
+    }
+
+    function applyP3Tree(idx, forceState = null, source = "tap") {
+      if (idx < 0 || idx >= state.p3Trees.length) return false;
+      const next = forceState !== null ? forceState : !state.p3Trees[idx];
+      if (state.p3Trees[idx] === next) return false;
+      pushHistory();
+      state.p3Trees[idx] = next;
+      state.hintTarget = null;
+      if (source === "tap") logEvent("tap", `p3_tree_${idx}`, next ? "plant" : "remove");
+      renderAll();
+      return true;
+    }
+
+    // =========================================================================
+    // 觸控／滑鼠整合互動系統：直接點擊 + 底部拖曳 + 手指滑動連續塗色 (Swipe-to-Paint)
+    // =========================================================================
+    const mainSvg = document.getElementById("main-svg");
+    let swipeState = {
+      active: false,
+      pointerId: null,
+      startTime: 0,
+      hitType: null,
+      targetBool: true,
+      paintedSet: new Set()
+    };
+
+    function getHitInfoFromPoint(clientX, clientY) {
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el) return null;
+      const hitNode = el.closest("[data-hit]");
+      if (!hitNode) return null;
+      return {
+        type: hitNode.dataset.hit,
+        idx: hitNode.dataset.idx !== undefined ? Number(hitNode.dataset.idx) : null
+      };
+    }
+
+    mainSvg.addEventListener("pointerdown", (e) => {
+      if (state.part === 4) return;
+      const hit = getHitInfoFromPoint(e.clientX, e.clientY);
+      if (!hit) return;
+
+      e.preventDefault();
+      mainSvg.setPointerCapture(e.pointerId);
+
+      // Part 2 單點觸發元件
+      if (hit.type === "p2-road") {
+        applyP2AddTree("tap");
+        return;
+      }
+      if (hit.type === "p2-remove-tree") {
+        applyP2RemoveTree("tap");
+        return;
+      }
+      if (hit.type === "p2-add-dist") {
+        applyP2ChangeDist(1, "tap");
+        return;
+      }
+
+      // Part 1 & Part 3：支援點擊與連續滑動塗色 (Swipe-to-Paint)
+      let currentBool = false;
+      if (hit.type === "p1-interval") currentBool = state.p1Intervals[hit.idx];
+      else if (hit.type === "p1-tree") currentBool = state.p1Trees[hit.idx];
+      else if (hit.type === "p3-slot") currentBool = state.p3Slots[hit.idx];
+      else if (hit.type === "p3-tree") currentBool = state.p3Trees[hit.idx];
+
+      const desiredBool = !currentBool;
+      swipeState = {
+        active: true,
+        pointerId: e.pointerId,
+        startTime: performance.now(),
+        hitType: hit.type,
+        targetBool: desiredBool,
+        paintedSet: new Set([hit.idx])
+      };
+
+      // 先套用第一個觸碰到的元件
+      applySwipeTarget(hit.type, hit.idx, desiredBool, "tap");
+    });
+
+    mainSvg.addEventListener("pointermove", (e) => {
+      if (!swipeState.active || e.pointerId !== swipeState.pointerId) return;
+      e.preventDefault();
+      const hit = getHitInfoFromPoint(e.clientX, e.clientY);
+      if (!hit || hit.type !== swipeState.hitType) return;
+      if (swipeState.paintedSet.has(hit.idx)) return;
+
+      // 首次跨格滑動時補記 drag_start
+      if (swipeState.paintedSet.size === 1) {
+        logEvent("drag_start", `swipe_${swipeState.hitType}`, "swipe_paint");
+      }
+
+      swipeState.paintedSet.add(hit.idx);
+      applySwipeTarget(hit.type, hit.idx, swipeState.targetBool, "swipe");
+    });
+
+    function finishSwipe(e) {
+      if (!swipeState.active || e.pointerId !== swipeState.pointerId) return;
+      if (swipeState.paintedSet.size > 1) {
+        const dur = performance.now() - swipeState.startTime;
+        logEvent("drag_end", `swipe_${swipeState.hitType}`, `count=${swipeState.paintedSet.size}`, { durationMs: dur });
+      }
+      swipeState.active = false;
+      swipeState.pointerId = null;
+    }
+
+    mainSvg.addEventListener("pointerup", finishSwipe);
+    mainSvg.addEventListener("pointercancel", finishSwipe);
+
+    function applySwipeTarget(type, idx, boolVal, source) {
+      if (type === "p1-interval") applyP1Interval(idx, boolVal, source);
+      else if (type === "p1-tree") applyP1Tree(idx, boolVal, source);
+      else if (type === "p3-slot") applyP3ToggleSlot(idx, boolVal, source);
+      else if (type === "p3-tree") applyP3Tree(idx, boolVal, source);
+    }
+
+    // -------------------------------------------------------------------------
+    // 底部教具列：同時支援「點擊操作」與「拖曳到畫布放置」
+    // -------------------------------------------------------------------------
+    const dragGhost = document.getElementById("drag-ghost");
+
+    function bindToolboxEvents() {
+      document.querySelectorAll("#toolbox-container [data-tool]").forEach(btn => {
+        const tool = btn.dataset.tool;
+
+        // 純點擊類按鈕
+        if (tool === "p2-remove-tree") {
+          btn.addEventListener("click", () => applyP2RemoveTree("tap"));
+          return;
+        }
+        if (tool === "p2-dist-minus") {
+          btn.addEventListener("click", () => applyP2ChangeDist(-1, "tap"));
+          return;
+        }
+        if (tool === "p3-add-slot") {
+          btn.addEventListener("click", () => applyP3AddBlankSlot());
+          return;
+        }
+
+        // 兼具「點擊」與「拖曳到畫布」的教具按鈕
+        let dragInfo = null;
+
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          btn.setPointerCapture(e.pointerId);
+          dragInfo = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startTime: performance.now(),
+            isDragging: false,
+            tool
+          };
+        });
+
+        btn.addEventListener("pointermove", (e) => {
+          if (!dragInfo || e.pointerId !== dragInfo.pointerId) return;
+          const dist = Math.hypot(e.clientX - dragInfo.startX, e.clientY - dragInfo.startY);
+          if (!dragInfo.isDragging && dist > 10) {
+            dragInfo.isDragging = true;
+            logEvent("drag_start", `tray_${tool}`, "from_toolbox");
+            dragGhost.innerHTML = tool.includes("tree")
+              ? `<div class="px-4 py-2 rounded-2xl bg-emerald-600 text-white font-black text-base shadow-lg">🌳 小樹</div>`
+              : tool === "p2-dist-plus"
+                ? `<div class="px-4 py-2 rounded-2xl bg-purple-600 text-white font-black text-base shadow-lg">📏 +1 公尺</div>`
+                : `<div class="px-4 py-2 rounded-2xl bg-amber-500 text-white font-black text-base shadow-lg">📏 間隔積木</div>`;
+            dragGhost.style.display = "block";
+          }
+          if (dragInfo.isDragging) {
+            dragGhost.style.left = `${e.clientX}px`;
+            dragGhost.style.top = `${e.clientY}px`;
+          }
+        });
+
+        const endToolPointer = (e) => {
+          if (!dragInfo || e.pointerId !== dragInfo.pointerId) return;
+          dragGhost.style.display = "none";
+
+          if (dragInfo.isDragging) {
+            const dur = performance.now() - dragInfo.startTime;
+            const stageRect = document.getElementById("canvas-stage").getBoundingClientRect();
+            const inCanvas = e.clientX >= stageRect.left && e.clientX <= stageRect.right &&
+                             e.clientY >= stageRect.top && e.clientY <= stageRect.bottom;
+            const hit = getHitInfoFromPoint(e.clientX, e.clientY);
+
+            logEvent("drag_end", `tray_${tool}`, inCanvas ? "dropped_on_canvas" : "cancelled", { durationMs: dur });
+
+            if (inCanvas) {
+              handleToolboxDropOrTap(tool, hit, "drag");
+            }
+          } else {
+            // 未達拖曳距離 → 視為直接點擊
+            handleToolboxDropOrTap(tool, null, "tap");
+          }
+
+          dragInfo = null;
+        };
+
+        btn.addEventListener("pointerup", endToolPointer);
+        btn.addEventListener("pointercancel", endToolPointer);
+      });
+    }
+
+    function handleToolboxDropOrTap(tool, hit, source) {
+      if (tool === "p1-interval") {
+        if (hit && hit.type === "p1-interval" && !state.p1Intervals[hit.idx]) {
+          applyP1Interval(hit.idx, true, source);
+        } else {
+          const nextEmpty = state.p1Intervals.indexOf(false);
+          if (nextEmpty !== -1) applyP1Interval(nextEmpty, true, source);
+          else showToast("✨", "道路的間隔都已經鋪滿囉！接著可以種小樹喔。");
+        }
+      } else if (tool === "p1-tree") {
+        if (hit && hit.type === "p1-tree" && !state.p1Trees[hit.idx]) {
+          applyP1Tree(hit.idx, true, source);
+        } else {
+          const nextEmpty = state.p1Trees.indexOf(false);
+          if (nextEmpty !== -1) applyP1Tree(nextEmpty, true, source);
+          else showToast("🌳", "所有植樹位置都已經種滿小樹囉！");
+        }
+      } else if (tool === "p2-add-tree") {
+        applyP2AddTree(source);
+      } else if (tool === "p2-dist-plus") {
+        applyP2ChangeDist(1, source);
+      } else if (tool === "p3-interval") {
+        const nextEmpty = state.p3Slots.indexOf(false);
+        if (nextEmpty !== -1) {
+          applyP3ToggleSlot(nextEmpty, true, source);
+        } else {
+          state.hintTarget = "p3-add-slot";
+          renderAll();
+          showToast("➕", "空白段都鋪滿囉！如果需要更多間隔，請先點「➕ 新增空白段」。");
+        }
+      } else if (tool === "p3-tree") {
+        if (getP3FilledCount() === 0) {
+          state.hintTarget = "p3-interval";
+          renderAll();
+          showToast("📏", "先鋪設至少一段間隔，道路上就會出現種樹的位置喔！");
+          return;
+        }
+        if (state.p3Trees.length === 0) {
+          state.hintTarget = "p3-interval";
+          renderAll();
+          showToast("🏠", "兩端都不種時，至少要 2 個間隔，中間才會出現種樹的位置喔！");
+          return;
+        }
+        if (hit && hit.type === "p3-tree" && !state.p3Trees[hit.idx]) {
+          applyP3Tree(hit.idx, true, source);
+        } else {
+          const nextEmpty = state.p3Trees.indexOf(false);
+          if (nextEmpty !== -1) applyP3Tree(nextEmpty, true, source);
+          else showToast("🌳", "目前這段路的位置都種滿了！若樹還不夠，可以再新增並鋪設間隔喔。");
+        }
+      }
+    }
+
+    // =========================================================================
+    // 智慧鷹架提示（✨ 提示：依據當前進度給予視覺光暈引導）
+    // =========================================================================
+    function triggerSmartHint() {
+      const trial = getCurrentTrial();
+      if (!trial) return;
+
+      logEvent("tap", "btn_hint", `part=${state.part}`);
+
+      if (state.part === 1) {
+        const filledInt = state.p1Intervals.filter(Boolean).length;
+        const planted = state.p1Trees.filter(Boolean).length;
+        if (filledInt < trial.targetIntervals) {
+          state.hintTarget = "p1-interval";
+          showToast("✨", `先點選發光的空白處，把每段 ${trial.intervalDist} 公尺的間隔都鋪滿道路喔！`);
+        } else if (planted < trial.targetTrees) {
+          state.hintTarget = "p1-tree";
+          showToast("✨", "間隔鋪得真整齊！現在把小樹種到發光的綠色圓圈裡吧。");
+        } else {
+          state.showPairing = true;
+          showToast("✨", "已經排好囉！可以看看「樹與間隔配對」，再點右下角「檢查答案」。");
+        }
+      } else if (state.part === 2) {
+        if (state.p2TreeCount < trial.targetTrees) {
+          state.hintTarget = "p2-tree";
+          showToast("✨", `題目說共種了 ${trial.targetTrees} 棵樹，先點「🌳 種一棵樹」把樹種齊喔！`);
+        } else if (state.p2TreeCount > trial.targetTrees) {
+          showToast("✨", `目前種了 ${state.p2TreeCount} 棵樹，比題目的 ${trial.targetTrees} 棵多了一些，點樹或「拿掉一棵」調整看看！`);
+        } else if (state.p2TestDist !== trial.intervalDist) {
+          state.hintTarget = "p2-dist";
+          const k = getP2IntervalCount(state.p2TreeCount, state.rule);
+          showToast("✨", `現在有 ${k} 個間隔，用「＋1m / −1m」試測每段長度，讓總長剛好對齊 ${trial.totalLength} 公尺！`);
+        } else {
+          showToast("✨", "看起來剛剛好對齊了！按下「✅ 檢查答案」確認看看吧。");
+        }
+      } else if (state.part === 3) {
+        const filled = getP3FilledCount();
+        const planted = state.p3Trees.filter(Boolean).length;
+        if (filled < trial.targetIntervals) {
+          if (state.p3Slots.indexOf(false) === -1) {
+            state.hintTarget = "p3-add-slot";
+            showToast("✨", `要種下 ${trial.targetTrees} 棵樹還需要更多間隔喔，先點「➕ 新增空白段」！`);
+          } else {
+            state.hintTarget = "p3-interval";
+            showToast("✨", `點選發光的空白段，把每段 ${trial.intervalDist} 公尺鋪設上去！`);
+          }
+        } else if (filled > trial.targetIntervals) {
+          showToast("✨", `目前的間隔比需要的稍微多了一點，點擊最右邊的間隔段可以收起來喔！`);
+        } else if (planted < trial.targetTrees) {
+          state.hintTarget = "p3-tree";
+          showToast("✨", "間隔數剛剛好！現在把小樹種進發光的綠色圓圈，確認是不是剛好種滿喔。");
+        } else {
+          showToast("✨", "你已經拼出完整的道路和樹了！按下「✅ 檢查答案」看看吧。");
+        }
+      }
+
+      renderAll();
+    }
+
+    // =========================================================================
+    // 答案驗證與「看全部」心像檢核防呆機制
+    // =========================================================================
+    function verifyAnswer() {
+      const trial = getCurrentTrial();
+      if (!trial) return;
+
+      // 整體心像檢核規範：若處於局部放大特寫模式，必須先切回「看全部」總覽視角
+      if (state.isZoomed) {
+        state.hintTarget = "zoom-overview";
+        renderCanvasToolbar();
+        showToast("👀", "提交前先點上方的「🔲 看全部」，檢查看看整條道路和所有的樹喔！");
+        return;
+      }
+
+      let isCorrect = false;
+      let gentleTip = "";
+
+      if (state.part === 1) {
+        const filledInt = state.p1Intervals.filter(Boolean).length;
+        const planted = state.p1Trees.filter(Boolean).length;
+        if (filledInt === trial.targetIntervals && planted === trial.targetTrees) {
+          isCorrect = true;
+        } else if (filledInt < trial.targetIntervals) {
+          state.hintTarget = "p1-interval";
+          gentleTip = `道路還有空白沒鋪滿喔！再把剩下的 ${trial.intervalDist} 公尺間隔鋪完試試看。`;
+        } else {
+          state.hintTarget = "p1-tree";
+          gentleTip = `間隔鋪滿了，再檢查一下有沒有哪個綠色圓圈還沒種上小樹喔！`;
+        }
+      } else if (state.part === 2) {
+        const k = getP2IntervalCount(state.p2TreeCount, state.rule);
+        if (state.p2TreeCount === trial.targetTrees && state.p2TestDist === trial.intervalDist) {
+          isCorrect = true;
+        } else if (state.p2TreeCount !== trial.targetTrees) {
+          state.hintTarget = "p2-tree";
+          gentleTip = `題目說共種了 ${trial.targetTrees} 棵樹，目前道路上有 ${state.p2TreeCount} 棵樹，我們一起調整到 ${trial.targetTrees} 棵吧！`;
+        } else {
+          state.hintTarget = "p2-dist";
+          gentleTip = `現在 ${k} 個間隔乘上 ${state.p2TestDist} 公尺還沒有剛好對齊 ${trial.totalLength} 公尺，再調整「＋1m / −1m」試試看！`;
+        }
+      } else if (state.part === 3) {
+        const filled = getP3FilledCount();
+        const planted = state.p3Trees.filter(Boolean).length;
+        if (filled === trial.targetIntervals && planted === trial.targetTrees) {
+          isCorrect = true;
+        } else if (planted < trial.targetTrees) {
+          gentleTip = `目前種了 ${planted} 棵樹，還差 ${trial.targetTrees - planted} 棵樹喔！再檢查要不要多鋪間隔或把圓圈種滿。`;
+        } else if (filled > trial.targetIntervals) {
+          gentleTip = `道路鋪得比需要的多了一段喔，試著收起多餘的間隔，讓道路剛好符合 ${trial.targetTrees} 棵樹！`;
+        } else {
+          gentleTip = `再檢查看看間隔數和種下的樹有沒有全部對應好喔！`;
+        }
+      }
+
+      logEvent("verify", "btn_verify", isCorrect ? "correct" : "needs_adjust");
+      commitTrialRecord(isCorrect);
+
+      if (isCorrect) {
+        state.completedTrials.add(trial.id);
+        renderTopBars();
+        openSuccessModal(trial);
+      } else {
+        renderAll();
+        showToast("🌱", gentleTip);
+      }
+    }
+
+    // =========================================================================
+    // 答對討論彈窗（呈現完整數量心像＋具體歷程讚美＋雙按鈕）
+    // =========================================================================
+    function openSuccessModal(trial) {
+      const ruleInfo = RULE_META[state.rule];
+      const praiseMap = {
+        1: `你先仔細把每段 ${trial.intervalDist} 公尺鋪滿，再一棵一棵種在正確位置，很有條理！`,
+        2: `你先透過種樹找出總共有 ${trial.targetIntervals} 個間隔，再用測量尺平分總長度，思考得非常清楚！`,
+        3: `你一步一步鋪出間隔並對照 ${trial.targetTrees} 棵樹，成功發現總長度和間隔數的關係了！`
+      };
+
+      const discussMap = {
+        1: `道路 ${trial.totalLength} 公尺，每 ${trial.intervalDist} 公尺一段，共有 ${trial.targetIntervals} 個間隔；「${ruleInfo.name}」時${ruleInfo.relationLabel}，所以種了 ${trial.targetTrees} 棵樹！`,
+        2: `「${ruleInfo.name}」種了 ${trial.targetTrees} 棵樹，會形成 ${trial.targetIntervals} 個間隔；把 ${trial.totalLength} 公尺平分成 ${trial.targetIntervals} 段，每段剛好是 ${trial.intervalDist} 公尺！`,
+        3: `「${ruleInfo.name}」種了 ${trial.targetTrees} 棵樹，中間共有 ${trial.targetIntervals} 個間隔；每個間隔 ${trial.intervalDist} 公尺，合起來總長是 ${trial.totalLength} 公尺！`
+      };
+
+      document.getElementById("success-praise-text").textContent = praiseMap[state.part];
+      document.getElementById("success-rule-label").textContent = `${ruleInfo.shortIcon} ${ruleInfo.name}`;
+      document.getElementById("success-discuss-prompt").textContent = discussMap[state.part];
+
+      // 產生完整「看全部」SVG 心像快照（包含配對線）
+      document.getElementById("success-svg-preview").innerHTML = `
+        <svg class="w-full h-full" viewBox="0 0 ${SVG_W} ${SVG_H}" preserveAspectRatio="xMidYMid meet">
+          ${buildRoadSVGContent(true)}
+        </svg>
+      `;
+
+      // 四色結構摘要
+      document.getElementById("success-summary-grid").innerHTML = `
+        <div class="rounded-xl bg-blue-50 border border-blue-200 p-2">
+          <div class="text-[11px] font-bold text-blue-700">總長度</div>
+          <div class="text-base sm:text-lg font-black text-blue-800">${trial.totalLength} 公尺</div>
+        </div>
+        <div class="rounded-xl bg-purple-50 border border-purple-200 p-2">
+          <div class="text-[11px] font-bold text-purple-700">每段間隔</div>
+          <div class="text-base sm:text-lg font-black text-purple-800">${trial.intervalDist} 公尺</div>
+        </div>
+        <div class="rounded-xl bg-amber-50 border border-amber-300 p-2">
+          <div class="text-[11px] font-bold text-amber-800">間隔數</div>
+          <div class="text-base sm:text-lg font-black text-amber-800">${trial.targetIntervals} 個</div>
+        </div>
+        <div class="rounded-xl bg-emerald-50 border border-emerald-300 p-2">
+          <div class="text-[11px] font-bold text-emerald-800">樹的棵數</div>
+          <div class="text-base sm:text-lg font-black text-emerald-800">${trial.targetTrees} 棵</div>
+        </div>
+      `;
+
+      document.getElementById("success-modal").classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 溫和提示 Toast 訊息框
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(icon, msg) {
+      const box = document.getElementById("toast-box");
+      document.getElementById("toast-icon").textContent = icon;
+      document.getElementById("toast-msg").textContent = msg;
+      box.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add("hidden"), 4500);
+    }
+
+    // =========================================================================
+    // 教師端隱藏備援面板控制
+    // =========================================================================
+    let secretClicks = 0;
+    let secretTimer = null;
+
+    document.getElementById("teacher-secret-trigger").addEventListener("click", () => {
+      secretClicks++;
+      clearTimeout(secretTimer);
+      secretTimer = setTimeout(() => { secretClicks = 0; }, 2200);
+      if (secretClicks >= 5) {
+        secretClicks = 0;
+        refreshTeacherPanel();
+        document.getElementById("teacher-modal").classList.remove("hidden");
+      }
+    });
+
+    function refreshTeacherPanel() {
+      const logs = readLocalLogs();
+      const pending = logs.filter(l => !l.synced).length;
+      document.getElementById("teacher-status-user").textContent = state.isGuest
+        ? "👀 訪客模式（不記錄）"
+        : `🧑‍🎓 學生代碼：${state.studentId || "未登入"}`;
+      document.getElementById("teacher-status-gas").textContent = GAS_WEB_APP_URL.trim()
+        ? "✅ 已設定試算表網址"
+        : "💾 僅本機模式（未填網址）";
+      document.getElementById("teacher-count-total").textContent = String(logs.length);
+      document.getElementById("teacher-count-pending").textContent = String(pending);
+      document.getElementById("teacher-clear-confirm-box").classList.add("hidden");
+    }
+
+    function showTeacherMsg(msg) {
+      const el = document.getElementById("teacher-feedback");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 介面按鈕事件綁定
+    // =========================================================================
+    // 1. 登入介面
+    document.getElementById("btn-start-formal").addEventListener("click", () => {
+      const input = document.getElementById("student-id-input");
+      const val = input.value.trim();
+      if (!val) {
+        document.getElementById("login-error-msg").classList.remove("hidden");
+        input.focus();
+        return;
+      }
+      state.studentId = val;
+      state.isGuest = false;
+      state.hasLoggedIn = true;
+      document.getElementById("login-error-msg").classList.add("hidden");
+      document.getElementById("login-overlay").classList.add("hidden");
+      document.getElementById("header-user-badge").textContent = `代碼：${val}`;
+      resetTrialState(false);
+    });
+
+    document.getElementById("btn-start-guest").addEventListener("click", () => {
+      state.studentId = "";
+      state.isGuest = true;
+      state.hasLoggedIn = true;
+      document.getElementById("login-overlay").classList.add("hidden");
+      document.getElementById("header-user-badge").textContent = "👀 訪客模式";
+      resetTrialState(false);
+    });
+
+    document.getElementById("student-id-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("btn-start-formal").click();
+    });
+
+    // 2. 四大模式切換
+    document.querySelectorAll(".part-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const nextPart = Number(btn.dataset.part);
+        if (nextPart !== state.part) {
+          state.part = nextPart;
+          state.trialIdx = 0;
+          // 動態觀察模式預設開啟配對線與算式連結，協助學生直接觀察結構
+          if (state.part === 4) {
+            state.showPairing = true;
+            state.showFormula = true;
+          }
+          resetTrialState(false);
+        }
+      });
+    });
+
+    // 3. 三種植樹規則切換
+    document.querySelectorAll(".rule-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const nextRule = btn.dataset.rule;
+        if (nextRule !== state.rule) {
+          state.rule = nextRule;
+          state.trialIdx = 0;
+          resetTrialState(false);
+        }
+      });
+    });
+
+    // 4. 頂部工具與操作區控制
+    document.getElementById("btn-hint").addEventListener("click", triggerSmartHint);
+    document.getElementById("btn-undo").addEventListener("click", performUndo);
+    document.getElementById("btn-reset").addEventListener("click", () => resetTrialState(true));
+    document.getElementById("btn-verify").addEventListener("click", verifyAnswer);
+    document.getElementById("toast-close").addEventListener("click", () => {
+      document.getElementById("toast-box").classList.add("hidden");
+    });
+
+    document.getElementById("btn-toggle-pairing").addEventListener("click", () => {
+      state.showPairing = !state.showPairing;
+      logEvent("tap", "toggle_pairing", state.showPairing ? "on" : "off");
+      renderAll();
+    });
+
+    document.getElementById("btn-toggle-formula").addEventListener("click", () => {
+      state.showFormula = !state.showFormula;
+      logEvent("tap", "toggle_formula", state.showFormula ? "on" : "off");
+      renderLeftPanel();
+    });
+
+    document.getElementById("btn-toggle-zoom").addEventListener("click", () => {
+      state.isZoomed = !state.isZoomed;
+      if (!state.isZoomed && state.hintTarget === "zoom-overview") {
+        state.hintTarget = null;
+      }
+      logEvent("tap", "toggle_zoom", state.isZoomed ? "focus_zoom" : "overview");
+      renderCanvasToolbar();
+      renderMainSVG();
+      if (state.isZoomed) renderMinimap();
+    });
+
+    // 放大特寫視角左右平移與縮圖點擊跳轉
+    document.getElementById("btn-pan-left").addEventListener("click", () => {
+      state.zoomCenterRatio = Math.max(0.24, state.zoomCenterRatio - 0.22);
+      renderMainSVG();
+      renderMinimap();
+    });
+
+    document.getElementById("btn-pan-right").addEventListener("click", () => {
+      state.zoomCenterRatio = Math.min(0.76, state.zoomCenterRatio + 0.22);
+      renderMainSVG();
+      renderMinimap();
+    });
+
+    document.getElementById("minimap-svg").addEventListener("pointerdown", (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      state.zoomCenterRatio = Math.max(0.24, Math.min(0.76, ratio));
+      renderMainSVG();
+      renderMinimap();
+    });
+
+    // 5. 答對討論彈窗按鈕
+    document.getElementById("btn-success-back").addEventListener("click", () => {
+      document.getElementById("success-modal").classList.add("hidden");
+      state.showPairing = true; // 回到操作區時自動打開配對線方便師生討論
+      renderAll();
+    });
+
+    document.getElementById("btn-success-next").addEventListener("click", () => {
+      document.getElementById("success-modal").classList.add("hidden");
+      const trials = getTrials(state.part, state.rule);
+      if (state.trialIdx < trials.length - 1) {
+        state.trialIdx += 1;
+      } else if (state.part < 3) {
+        state.part += 1;
+        state.trialIdx = 0;
+      } else {
+        // 最後一題完成後帶學生進入「動態變化觀察」總結規律
+        state.part = 4;
+        state.showPairing = true;
+        state.showFormula = true;
+      }
+      resetTrialState(false);
+    });
+
+    // 6. 教師隱藏面板按鈕
+    document.getElementById("btn-close-teacher").addEventListener("click", () => {
+      document.getElementById("teacher-modal").classList.add("hidden");
+      document.getElementById("teacher-feedback").classList.add("hidden");
+    });
+
+    document.getElementById("btn-teacher-sync").addEventListener("click", async () => {
+      const res = await syncPendingLogs(true);
+      showTeacherMsg(res.msg);
+    });
+
+    document.getElementById("btn-teacher-csv").addEventListener("click", () => {
+      const msg = exportLogsToCSV();
+      showTeacherMsg(msg);
+    });
+
+    document.getElementById("btn-teacher-switch").addEventListener("click", () => {
+      document.getElementById("teacher-modal").classList.add("hidden");
+      document.getElementById("student-id-input").value = state.studentId;
+      document.getElementById("login-overlay").classList.remove("hidden");
+    });
+
+    document.getElementById("btn-teacher-clear-init").addEventListener("click", () => {
+      document.getElementById("teacher-clear-confirm-box").classList.remove("hidden");
+    });
+
+    document.getElementById("btn-teacher-clear-no").addEventListener("click", () => {
+      document.getElementById("teacher-clear-confirm-box").classList.add("hidden");
+    });
+
+    document.getElementById("btn-teacher-clear-yes").addEventListener("click", () => {
+      writeLocalLogs([]);
+      refreshTeacherPanel();
+      showTeacherMsg("🗑️ 已清除所有本機研究紀錄。");
+    });
+
+    // 初始背景畫面預繪
+    resetTrialState(false);
+  </script>
+</body>
+</html>
